@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+
+# Environment variables (never commit API keys)
+.env
+.env.local
+.env.*.local
+
+# Build outputs
+dist/
+build/
+frontend/dist/
+desktop/dist/
+desktop/release/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Test & coverage
+coverage/
+playwright-report/
+test-results/
+
+# Local planning & spec files
+instructions.txt
+tasks.md
