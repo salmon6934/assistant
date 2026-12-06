@@ -14,6 +14,11 @@ export const config = {
   port: Number(process.env.PORT) || 3001,
   nodeEnv: process.env.NODE_ENV || 'development',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  defaultProvider: (process.env.DEFAULT_LLM_PROVIDER || 'groq').trim().toLowerCase(),
   groqApiKey: (process.env.GROQ_API_KEY || '').trim(),
-  groqModel: (process.env.GROQ_MODEL || 'openai/gpt-oss-20b').trim(),
+  groqModel: (process.env.GROQ_MODEL || 'openai/gpt-oss-120b').trim(),
+  geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
+  geminiModel: (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
+  maxConversationMessages: Number(process.env.MAX_CONVERSATION_MESSAGES) || 20,
+  maxContextChars: Number(process.env.MAX_CONTEXT_CHARS) || 12000,
 };

@@ -1,5 +1,6 @@
 import Groq from 'groq-sdk';
 import { config } from '../../config/env.js';
+import { ProviderError, normalizeProviderError, normalizeResponse } from '../baseProvider.js';
 
 const DEFAULT_SYSTEM_PROMPT =
   'You are a helpful, concise personal desktop AI assistant. Answer clearly and accurately.';
@@ -9,12 +10,10 @@ let cachedKey = '';
 
 function getGroqClient() {
   if (!config.groqApiKey) {
-    const err = new Error(
-      'Groq API key is not configured. Set GROQ_API_KEY in backend/.env.'
+    throw new ProviderError(
+      'Groq API key is not configured. Set GROQ_API_KEY in backend/.env.',
+      { provider: 'groq', code: 'PROVIDER_NOT_CONFIGURED', statusCode: 503, retryable: false }
     );
-    err.statusCode = 503;
-    err.code = 'PROVIDER_NOT_CONFIGURED';
-    throw err;
   }
 
   if (!client || cachedKey !== config.groqApiKey) {
@@ -25,61 +24,72 @@ function getGroqClient() {
   return client;
 }
 
-export async function generateGroqReply({
-  message,
-  messages,
-  model = config.groqModel,
-  temperature = 0.7,
-  maxTokens = 1024,
-}) {
-  const groq = getGroqClient();
+export const groqProvider = {
+  id: 'groq',
 
-  const chatMessages = Array.isArray(messages) && messages.length > 0
-    ? messages
-    : [
-        { role: 'system', content: DEFAULT_SYSTEM_PROMPT },
-        { role: 'user', content: message },
-      ];
+  isConfigured() {
+    return Boolean(config.groqApiKey);
+  },
 
-  try {
-    const completion = await groq.chat.completions.create({
-      model,
-      messages: chatMessages,
-      temperature,
-      max_tokens: maxTokens,
-    });
+  getDefaultModel() {
+    return config.groqModel;
+  },
 
-    const content = completion?.choices?.[0]?.message?.content?.trim();
-    if (!content) {
-      const err = new Error('Groq returned an empty response.');
-      err.statusCode = 502;
-      err.code = 'EMPTY_PROVIDER_RESPONSE';
-      throw err;
+  async generate({
+    message,
+    messages,
+    model = config.groqModel,
+    temperature = 0.7,
+    maxTokens = 1024,
+  }) {
+    const groq = getGroqClient();
+    const start = Date.now();
+
+    const chatMessages =
+      Array.isArray(messages) && messages.length > 0
+        ? messages
+        : [
+            { role: 'system', content: DEFAULT_SYSTEM_PROMPT },
+            { role: 'user', content: message },
+          ];
+
+    try {
+      const completion = await groq.chat.completions.create({
+        model,
+        messages: chatMessages,
+        temperature,
+        max_tokens: maxTokens,
+      });
+
+      const content = completion?.choices?.[0]?.message?.content?.trim();
+      if (!content) {
+        throw new ProviderError('Groq returned an empty response.', {
+          provider: 'groq',
+          code: 'EMPTY_RESPONSE',
+          statusCode: 502,
+          retryable: true,
+        });
+      }
+
+      return normalizeResponse({
+        provider: 'groq',
+        model: completion.model || model,
+        content,
+        latencyMs: Date.now() - start,
+        usage: completion.usage
+          ? {
+              inputTokens: completion.usage.prompt_tokens,
+              outputTokens: completion.usage.completion_tokens,
+              totalTokens: completion.usage.total_tokens,
+            }
+          : null,
+      });
+    } catch (err) {
+      throw normalizeProviderError(err, 'groq', model);
     }
+  },
+};
 
-    return {
-      provider: 'groq',
-      model: completion.model || model,
-      content,
-      usage: completion.usage || null,
-    };
-  } catch (err) {
-    if (err.statusCode && err.code) {
-      throw err;
-    }
-
-    const status = err?.status || err?.statusCode || 502;
-    const wrapped = new Error(
-      status === 401
-        ? 'Groq authentication failed. Verify GROQ_API_KEY in backend/.env.'
-        : status === 429
-          ? 'Groq rate limit reached. Please wait a moment and try again.'
-          : status === 404 || status === 400
-            ? `Groq rejected the request for model "${model}". Check GROQ_MODEL in backend/.env.`
-            : 'Groq provider request failed. Please try again.'
-    );
-    wrapped.statusCode = [400, 401, 404, 429].includes(status) ? status : 502;
-    wrapped.code = status === 429 ? 'RATE_LIMITED' : 'PROVIDER_ERROR';
-    throw wrapped;
-  }
+export async function generateGroqReply(options) {
+  return groqProvider.generate(options);
 }

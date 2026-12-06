@@ -3,6 +3,7 @@ import cors from 'cors';
 import { config } from './config/env.js';
 import healthRouter from './routes/health.js';
 import chatRouter from './routes/chat.js';
+import providersRouter from './routes/providers.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 export function createApp() {
@@ -17,6 +18,7 @@ export function createApp() {
 
   app.use('/api/health', healthRouter);
   app.use('/api/chat', chatRouter);
+  app.use('/api/providers', providersRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

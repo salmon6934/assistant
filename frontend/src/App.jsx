@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import ChatHeader from './components/ChatHeader.jsx';
 import MessageList from './components/MessageList.jsx';
 import ChatInput from './components/ChatInput.jsx';
-import { sendChatMessage } from './services/api.js';
+import { resetConversation, sendChatMessage } from './services/api.js';
 
 function formatTimestamp(isoOrDate = new Date()) {
   const date = typeof isoOrDate === 'string' ? new Date(isoOrDate) : isoOrDate;
@@ -65,6 +65,7 @@ export default function App() {
 
   const handleReset = () => {
     if (isLoading || inFlightRef.current) return;
+    resetConversation(conversationId);
     setConversationId(crypto.randomUUID());
     setMessages([]);
     setError(null);

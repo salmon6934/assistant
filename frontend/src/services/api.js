@@ -36,3 +36,18 @@ export async function sendChatMessage({ message, conversationId, signal }) {
 
   return data;
 }
+
+export async function resetConversation(conversationId) {
+  if (!conversationId) return;
+  try {
+    await fetch(`${API_BASE_URL}/api/chat/reset`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ conversationId }),
+    });
+  } catch {
+    // Best-effort backend reset; local state still resets cleanly
+  }
+}
