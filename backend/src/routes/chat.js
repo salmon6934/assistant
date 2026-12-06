@@ -1,19 +1,27 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { validateChatRequest } from '../middleware/validateChat.js';
+import { generateGroqReply } from '../llm/providers/groq.js';
 
 const router = Router();
 
-router.post('/', validateChatRequest, (req, res) => {
-  const { message, conversationId } = req.validatedBody;
-  const activeConversationId = conversationId || crypto.randomUUID();
+router.post('/', validateChatRequest, async (req, res, next) => {
+  try {
+    const { message, conversationId } = req.validatedBody;
+    const activeConversationId = conversationId || crypto.randomUUID();
 
-  // Placeholder echo response until LLM provider integration in Day 2 (Task 2.1)
-  res.json({
-    conversationId: activeConversationId,
-    reply: `Backend received: "${message}"`,
-    timestamp: new Date().toISOString(),
-  });
+    const result = await generateGroqReply({ message });
+
+    res.json({
+      conversationId: activeConversationId,
+      reply: result.content,
+      provider: result.provider,
+      model: result.model,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 export default router;
