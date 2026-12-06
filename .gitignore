@@ -37,3 +37,7 @@ test-results/
 # Local planning & spec files
 instructions.txt
 tasks.md
+progress.md
+
+.agents/
+skills-lock.json
