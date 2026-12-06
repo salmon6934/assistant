@@ -1,21 +1,27 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import ChatHeader from './components/ChatHeader.jsx';
 import MessageList from './components/MessageList.jsx';
 import ChatInput from './components/ChatInput.jsx';
+import { sendChatMessage } from './services/api.js';
 
-function formatTimestamp(date = new Date()) {
+function formatTimestamp(isoOrDate = new Date()) {
+  const date = typeof isoOrDate === 'string' ? new Date(isoOrDate) : isoOrDate;
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 export default function App() {
+  const [conversationId, setConversationId] = useState(() => crypto.randomUUID());
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
+  const inFlightRef = useRef(false);
 
-  const handleSend = (text) => {
+  const handleSend = async (text) => {
     const cleanText = text.trim();
-    if (!cleanText || isLoading) return;
+    if (!cleanText || isLoading || inFlightRef.current) return;
+
+    inFlightRef.current = true;
 
     const userMessage = {
       id: crypto.randomUUID(),
@@ -29,30 +35,37 @@ export default function App() {
     setError(null);
     setIsLoading(true);
 
-    // Local preview response until Express backend is connected in Task 1.4
-    setTimeout(() => {
-      try {
-        if (cleanText.toLowerCase() === '/error') {
-          throw new Error('Simulated assistant error. Please try again.');
-        }
+    try {
+      const data = await sendChatMessage({
+        message: cleanText,
+        conversationId,
+      });
 
-        const assistantMessage = {
-          id: crypto.randomUUID(),
-          role: 'assistant',
-          content: `Received: "${cleanText}"\n\nBackend API integration will be connected in Task 1.4.`,
-          timestamp: formatTimestamp(),
-        };
-        setMessages((prev) => [...prev, assistantMessage]);
-      } catch (err) {
-        setError(err.message || 'Unable to generate a response.');
-      } finally {
-        setIsLoading(false);
+      if (data.conversationId && data.conversationId !== conversationId) {
+        setConversationId(data.conversationId);
       }
-    }, 350);
+
+      const assistantMessage = {
+        id: crypto.randomUUID(),
+        role: 'assistant',
+        content: data.reply,
+        timestamp: formatTimestamp(data.timestamp),
+      };
+
+      setMessages((prev) => [...prev, assistantMessage]);
+    } catch (err) {
+      if (err.name !== 'AbortError') {
+        setError(err.message || 'Unable to reach the assistant backend.');
+      }
+    } finally {
+      inFlightRef.current = false;
+      setIsLoading(false);
+    }
   };
 
   const handleReset = () => {
-    if (isLoading) return;
+    if (isLoading || inFlightRef.current) return;
+    setConversationId(crypto.randomUUID());
     setMessages([]);
     setError(null);
     setInput('');
@@ -61,7 +74,7 @@ export default function App() {
   const status = error ? 'error' : isLoading ? 'loading' : 'ready';
 
   return (
-    <div className="app-shell">
+    <div className="mx-auto flex h-screen max-w-[960px] flex-col bg-[#0b0e14]">
       <ChatHeader status={status} hasMessages={messages.length > 0} onReset={handleReset} />
       <MessageList
         messages={messages}
