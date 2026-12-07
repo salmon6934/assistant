@@ -1,64 +1,108 @@
 import crypto from 'node:crypto';
 import { config } from '../config/env.js';
+import { getDb } from '../database/db.js';
 
 export const DEFAULT_SYSTEM_PROMPT =
-  'You are a helpful, concise personal desktop AI assistant. Answer clearly and accurately.';
+  'You are a helpful, concise personal desktop AI assistant. Answer clearly and accurately. When open_application succeeds, reply concisely with "Done! opened <app>" (using the tool\'s message). When open_application returns APP_NOT_ALLOWED, state clearly that you are not allowed to open that app.';
 
-const MAX_STORED_MULTIPLIER = 2;
+function deriveTitle(text) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return 'New conversation';
+  return clean.length > 60 ? `${clean.slice(0, 57)}...` : clean;
+}
+
+function parseToolsUsed(raw) {
+  try {
+    const parsed = JSON.parse(raw || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 export class ConversationManager {
   constructor({
     maxMessages = config.maxConversationMessages,
     maxChars = config.maxContextChars,
+    dbProvider = getDb,
   } = {}) {
     this.maxMessages = Math.max(1, maxMessages);
     this.maxChars = Math.max(200, maxChars);
-    this.conversations = new Map();
+    this.dbProvider = dbProvider;
   }
 
-  getOrCreate(conversationId) {
+  getOrCreate(conversationId, title = '') {
     const id = conversationId || crypto.randomUUID();
-    if (!this.conversations.has(id)) {
-      const now = new Date().toISOString();
-      this.conversations.set(id, {
-        id,
-        createdAt: now,
-        updatedAt: now,
-        messages: [],
-      });
+    const db = this.dbProvider();
+    const existing = db.prepare('SELECT * FROM conversations WHERE id = ?').get(id);
+    if (existing) {
+      return existing;
     }
-    return this.conversations.get(id);
+
+    const now = new Date().toISOString();
+    db.prepare(
+      'INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)'
+    ).run(id, title, now, now);
+
+    return db.prepare('SELECT * FROM conversations WHERE id = ?').get(id);
   }
 
-  appendTurn(conversationId, userContent, assistantContent) {
+  appendTurn(
+    conversationId,
+    userContent,
+    assistantContent,
+    { provider = null, model = null, toolsUsed = [] } = {}
+  ) {
+    const db = this.dbProvider();
     const conv = this.getOrCreate(conversationId);
     const now = new Date().toISOString();
+    const nextTitle = conv.title ? conv.title : deriveTitle(userContent);
+    const toolsJson = JSON.stringify(Array.isArray(toolsUsed) ? toolsUsed : []);
 
-    conv.messages.push(
-      { role: 'user', content: userContent, timestamp: now },
-      { role: 'assistant', content: assistantContent, timestamp: now }
-    );
-    conv.updatedAt = now;
+    db.exec('BEGIN IMMEDIATE;');
+    try {
+      const insertMsg = db.prepare(`
+        INSERT INTO messages (conversation_id, role, content, provider, model, tools_used, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `);
 
-    // Prevent unbounded memory growth in long-lived sessions
-    const storageCap = this.maxMessages * MAX_STORED_MULTIPLIER;
-    if (conv.messages.length > storageCap) {
-      conv.messages = conv.messages.slice(-storageCap);
+      insertMsg.run(conv.id, 'user', userContent, null, null, '[]', now);
+      insertMsg.run(conv.id, 'assistant', assistantContent, provider, model, toolsJson, now);
+
+      db.prepare('UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?').run(
+        nextTitle,
+        now,
+        conv.id
+      );
+      db.exec('COMMIT;');
+    } catch (err) {
+      db.exec('ROLLBACK;');
+      throw err;
     }
 
-    return conv;
+    return this.getHistory(conv.id);
   }
 
   buildContextMessages(conversationId, pendingUserMessage, systemPrompt = DEFAULT_SYSTEM_PROMPT) {
+    const db = this.dbProvider();
     const conv = this.getOrCreate(conversationId);
-    const recent = conv.messages.slice(-(this.maxMessages - 1));
+
+    const recentRows = db
+      .prepare(
+        `SELECT role, content FROM (
+           SELECT id, role, content FROM messages
+           WHERE conversation_id = ?
+           ORDER BY id DESC
+           LIMIT ?
+         ) ORDER BY id ASC`
+      )
+      .all(conv.id, Math.max(0, this.maxMessages - 1));
 
     const selected = [];
     let usedChars = pendingUserMessage.length;
 
-    // Walk backwards so the most recent turns are always prioritized
-    for (let i = recent.length - 1; i >= 0; i -= 1) {
-      const msg = recent[i];
+    for (let i = recentRows.length - 1; i >= 0; i -= 1) {
+      const msg = recentRows[i];
       const msgLen = msg.content.length;
       if (usedChars + msgLen > this.maxChars) {
         break;
@@ -75,19 +119,54 @@ export class ConversationManager {
   }
 
   getHistory(conversationId) {
-    const conv = this.conversations.get(conversationId);
+    if (!conversationId) return null;
+    const db = this.dbProvider();
+    const conv = db.prepare('SELECT * FROM conversations WHERE id = ?').get(conversationId);
     if (!conv) return null;
+
+    const rows = db
+      .prepare('SELECT * FROM messages WHERE conversation_id = ? ORDER BY id ASC')
+      .all(conversationId);
+
     return {
       id: conv.id,
-      createdAt: conv.createdAt,
-      updatedAt: conv.updatedAt,
-      messages: [...conv.messages],
+      title: conv.title,
+      createdAt: conv.created_at,
+      updatedAt: conv.updated_at,
+      messages: rows.map((r) => ({
+        id: r.id,
+        role: r.role,
+        content: r.content,
+        provider: r.provider,
+        model: r.model,
+        toolsUsed: parseToolsUsed(r.tools_used),
+        timestamp: r.created_at,
+      })),
     };
+  }
+
+  listConversations(limit = 30) {
+    const db = this.dbProvider();
+    const safeLimit = Math.min(Math.max(Number(limit) || 30, 1), 100);
+    return db
+      .prepare(
+        `SELECT c.id, c.title, c.created_at AS createdAt, c.updated_at AS updatedAt,
+                COUNT(m.id) AS messageCount
+         FROM conversations c
+         LEFT JOIN messages m ON m.conversation_id = c.id
+         GROUP BY c.id
+         HAVING messageCount > 0
+         ORDER BY c.updated_at DESC
+         LIMIT ?`
+      )
+      .all(safeLimit);
   }
 
   reset(conversationId) {
     if (!conversationId) return false;
-    return this.conversations.delete(conversationId);
+    const db = this.dbProvider();
+    const info = db.prepare('DELETE FROM conversations WHERE id = ?').run(conversationId);
+    return info.changes > 0;
   }
 }
 

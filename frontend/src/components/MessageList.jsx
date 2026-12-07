@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { AlertCircle, Bot, Check, User, Wrench, X } from 'lucide-react';
+import { AlertCircle, Bot, Check, User, Volume2, Wrench, X } from 'lucide-react';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 
@@ -17,6 +17,7 @@ export default function MessageList({
   error,
   onDismissError,
   onSelectPrompt,
+  onSpeakMessage,
 }) {
   const listRef = useRef(null);
   const bottomRef = useRef(null);
@@ -115,42 +116,58 @@ export default function MessageList({
                     {msg.content}
                   </div>
 
-                  {hasTools && (
-                    <div className="group relative mt-1 shrink-0">
-                      <button
-                        type="button"
-                        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[#1f293d] bg-[#111622] text-[#9aa7bd] transition-colors duration-150 hover:border-[#334566] hover:bg-[#171e2e] hover:text-blue-400"
-                        aria-label={`Tools used: ${msg.toolsUsed.map((t) => t.name).join(', ')}`}
-                      >
-                        <Wrench size={13} aria-hidden="true" />
-                      </button>
+                  {!isUser && (
+                    <div className="mt-1 flex shrink-0 items-center gap-1.5">
+                      {onSpeakMessage && (
+                        <button
+                          type="button"
+                          onClick={() => onSpeakMessage(msg.content)}
+                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[#1f293d] bg-[#111622] text-[#9aa7bd] transition-colors duration-150 hover:border-[#334566] hover:bg-[#171e2e] hover:text-blue-400"
+                          aria-label="Read reply aloud"
+                          title="Read reply aloud"
+                        >
+                          <Volume2 size={13} aria-hidden="true" />
+                        </button>
+                      )}
 
-                      <div
-                        role="tooltip"
-                        className="pointer-events-none absolute top-full right-0 z-20 mt-1.5 w-max max-w-[260px] rounded-lg border border-[#2d3b59] bg-[#171e2e] p-2.5 text-xs text-[#eef2f7] opacity-0 shadow-lg transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100"
-                      >
-                        <div className="mb-1.5 font-medium text-[#9aa7bd]">Tools used</div>
-                        <ul className="m-0 flex list-none flex-col gap-1 p-0">
-                          {msg.toolsUsed.map((tool, idx) => (
-                            <li
-                              key={`${tool.name}-${idx}`}
-                              className="flex items-center justify-between gap-3 font-mono text-[11.5px]"
-                            >
-                              <span className="inline-flex items-center gap-1.5 text-[#eef2f7]">
-                                {tool.ok ? (
-                                  <Check size={12} className="text-emerald-400" aria-hidden="true" />
-                                ) : (
-                                  <X size={12} className="text-red-400" aria-hidden="true" />
-                                )}
-                                <span>{tool.name}</span>
-                              </span>
-                              {typeof tool.durationMs === 'number' && (
-                                <span className="text-[#6c7a93]">{tool.durationMs}ms</span>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
+                      {hasTools && (
+                        <div className="group relative">
+                          <button
+                            type="button"
+                            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[#1f293d] bg-[#111622] text-[#9aa7bd] transition-colors duration-150 hover:border-[#334566] hover:bg-[#171e2e] hover:text-blue-400"
+                            aria-label={`Tools used: ${msg.toolsUsed.map((t) => t.name).join(', ')}`}
+                          >
+                            <Wrench size={13} aria-hidden="true" />
+                          </button>
+
+                          <div
+                            role="tooltip"
+                            className="pointer-events-none absolute top-full right-0 z-20 mt-1.5 w-max max-w-[260px] rounded-lg border border-[#2d3b59] bg-[#171e2e] p-2.5 text-xs text-[#eef2f7] opacity-0 shadow-lg transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100"
+                          >
+                            <div className="mb-1.5 font-medium text-[#9aa7bd]">Tools used</div>
+                            <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                              {msg.toolsUsed.map((tool, idx) => (
+                                <li
+                                  key={`${tool.name}-${idx}`}
+                                  className="flex items-center justify-between gap-3 font-mono text-[11.5px]"
+                                >
+                                  <span className="inline-flex items-center gap-1.5 text-[#eef2f7]">
+                                    {tool.ok ? (
+                                      <Check size={12} className="text-emerald-400" aria-hidden="true" />
+                                    ) : (
+                                      <X size={12} className="text-red-400" aria-hidden="true" />
+                                    )}
+                                    <span>{tool.name}</span>
+                                  </span>
+                                  {typeof tool.durationMs === 'number' && (
+                                    <span className="text-[#6c7a93]">{tool.durationMs}ms</span>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

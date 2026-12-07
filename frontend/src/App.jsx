@@ -1,8 +1,30 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import ChatHeader from './components/ChatHeader.jsx';
 import MessageList from './components/MessageList.jsx';
 import ChatInput from './components/ChatInput.jsx';
-import { resetConversation, sendChatMessage } from './services/api.js';
+import MemoryDrawer from './components/MemoryDrawer.jsx';
+import {
+  converseVoice,
+  fetchConversationHistory,
+  resetConversation,
+  sendChatMessage,
+} from './services/api.js';
+import { useVoiceRecorder } from './hooks/useVoiceRecorder.js';
+import { useSpeechPlayer } from './hooks/useSpeechPlayer.js';
+
+const ACTIVE_CONVERSATION_KEY = 'aiassistant:activeConversationId';
+
+function getOrCreateConversationId() {
+  try {
+    const saved = localStorage.getItem(ACTIVE_CONVERSATION_KEY);
+    if (saved) return saved;
+    const fresh = crypto.randomUUID();
+    localStorage.setItem(ACTIVE_CONVERSATION_KEY, fresh);
+    return fresh;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
 
 function formatTimestamp(isoOrDate = new Date()) {
   const date = typeof isoOrDate === 'string' ? new Date(isoOrDate) : isoOrDate;
@@ -10,17 +32,139 @@ function formatTimestamp(isoOrDate = new Date()) {
 }
 
 export default function App() {
-  const [conversationId, setConversationId] = useState(() => crypto.randomUUID());
+  const [conversationId, setConversationId] = useState(() => getOrCreateConversationId());
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [lastVoiceLatency, setLastVoiceLatency] = useState(null);
+
   const inFlightRef = useRef(false);
+  const requestAbortRef = useRef(null);
+  const pttActiveRef = useRef(false);
+  const speech = useSpeechPlayer();
+
+  const handleVoiceAudio = useCallback(
+    async (audioBlob) => {
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
+      setError(null);
+      setIsLoading(true);
+
+      const controller = new AbortController();
+      requestAbortRef.current = controller;
+
+      try {
+        const data = await converseVoice(audioBlob, {
+          conversationId,
+          signal: controller.signal,
+        });
+
+        if (data.conversationId && data.conversationId !== conversationId) {
+          setConversationId(data.conversationId);
+          try {
+            localStorage.setItem(ACTIVE_CONVERSATION_KEY, data.conversationId);
+          } catch {
+            // Ignore storage quota errors
+          }
+        }
+
+        const userMsg = {
+          id: crypto.randomUUID(),
+          role: 'user',
+          content: data.transcript,
+          timestamp: formatTimestamp(data.timestamp),
+        };
+        const assistantMsg = {
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          content: data.reply,
+          toolsUsed: Array.isArray(data.toolsUsed) ? data.toolsUsed : [],
+          timestamp: formatTimestamp(data.timestamp),
+        };
+
+        setMessages((prev) => [...prev, userMsg, assistantMsg]);
+        if (data.latency) {
+          setLastVoiceLatency(data.latency);
+        }
+        speech.speak(data.reply);
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          setError(err.message || 'Voice conversation failed.');
+        }
+      } finally {
+        requestAbortRef.current = null;
+        inFlightRef.current = false;
+        setIsLoading(false);
+      }
+    },
+    [conversationId, speech]
+  );
+
+  const voice = useVoiceRecorder({
+    onAudioCaptured: handleVoiceAudio,
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetchConversationHistory(conversationId).then((history) => {
+      if (!active || !history || !Array.isArray(history.messages)) return;
+      setMessages(
+        history.messages.map((m) => ({
+          id: String(m.id ?? crypto.randomUUID()),
+          role: m.role,
+          content: m.content,
+          toolsUsed: Array.isArray(m.toolsUsed) ? m.toolsUsed : [],
+          timestamp: formatTimestamp(m.timestamp),
+        }))
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, [conversationId]);
+
+  // Push-to-Talk (hold Space outside text inputs) + interruption
+  useEffect(() => {
+    const isEditableTarget = (target) => {
+      const tag = target?.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable;
+    };
+
+    const onKeyDown = (e) => {
+      if (e.code !== 'Space' || e.repeat || memoryOpen) return;
+      if (isEditableTarget(e.target)) return;
+      e.preventDefault();
+      if (!pttActiveRef.current && !voice.isRecording && !voice.isTranscribing && !isLoading) {
+        pttActiveRef.current = true;
+        speech.stop();
+        voice.startRecording();
+      }
+    };
+
+    const onKeyUp = (e) => {
+      if (e.code !== 'Space') return;
+      if (pttActiveRef.current) {
+        e.preventDefault();
+        pttActiveRef.current = false;
+        voice.stopRecording();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [isLoading, memoryOpen, speech, voice]);
 
   const handleSend = async (text) => {
     const cleanText = text.trim();
     if (!cleanText || isLoading || inFlightRef.current) return;
 
+    speech.stop();
     inFlightRef.current = true;
 
     const userMessage = {
@@ -35,14 +179,23 @@ export default function App() {
     setError(null);
     setIsLoading(true);
 
+    const controller = new AbortController();
+    requestAbortRef.current = controller;
+
     try {
       const data = await sendChatMessage({
         message: cleanText,
         conversationId,
+        signal: controller.signal,
       });
 
       if (data.conversationId && data.conversationId !== conversationId) {
         setConversationId(data.conversationId);
+        try {
+          localStorage.setItem(ACTIVE_CONVERSATION_KEY, data.conversationId);
+        } catch {
+          // Ignore storage quota errors
+        }
       }
 
       const assistantMessage = {
@@ -54,11 +207,13 @@ export default function App() {
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
+      speech.speak(data.reply);
     } catch (err) {
       if (err.name !== 'AbortError') {
         setError(err.message || 'Unable to reach the assistant backend.');
       }
     } finally {
+      requestAbortRef.current = null;
       inFlightRef.current = false;
       setIsLoading(false);
     }
@@ -66,9 +221,17 @@ export default function App() {
 
   const handleReset = () => {
     if (isLoading || inFlightRef.current) return;
+    speech.stop();
     resetConversation(conversationId);
-    setConversationId(crypto.randomUUID());
+    const nextId = crypto.randomUUID();
+    try {
+      localStorage.setItem(ACTIVE_CONVERSATION_KEY, nextId);
+    } catch {
+      // Ignore storage quota errors
+    }
+    setConversationId(nextId);
     setMessages([]);
+    setLastVoiceLatency(null);
     setError(null);
     setInput('');
   };
@@ -77,15 +240,41 @@ export default function App() {
 
   return (
     <div className="mx-auto flex h-screen max-w-[960px] flex-col bg-[#0b0e14]">
-      <ChatHeader status={status} hasMessages={messages.length > 0} onReset={handleReset} />
+      <ChatHeader
+        status={status}
+        hasMessages={messages.length > 0}
+        onReset={handleReset}
+        onOpenMemory={() => setMemoryOpen(true)}
+        isSpeaking={speech.isSpeaking}
+        isMuted={speech.isMuted}
+        onToggleMute={speech.toggleMute}
+        onStopSpeaking={speech.stop}
+      />
       <MessageList
         messages={messages}
         isLoading={isLoading}
         error={error}
         onDismissError={() => setError(null)}
         onSelectPrompt={handleSend}
+        onSpeakMessage={(text) => speech.speak(text, { force: true })}
       />
-      <ChatInput value={input} onChange={setInput} onSend={handleSend} isLoading={isLoading} />
+      <ChatInput
+        value={input}
+        onChange={setInput}
+        onSend={handleSend}
+        isLoading={isLoading}
+        isRecording={voice.isRecording}
+        isTranscribing={voice.isTranscribing}
+        recordingSeconds={voice.recordingSeconds}
+        micError={voice.micError}
+        lastVoiceLatency={lastVoiceLatency}
+        onStartRecording={() => {
+          speech.stop();
+          voice.startRecording();
+        }}
+        onStopRecording={voice.stopRecording}
+      />
+      <MemoryDrawer isOpen={memoryOpen} onClose={() => setMemoryOpen(false)} />
     </div>
   );
 }

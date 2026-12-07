@@ -3,8 +3,29 @@ import { Router } from 'express';
 import { validateChatRequest } from '../middleware/validateChat.js';
 import { runAssistantTurn } from '../assistant/agentRunner.js';
 import { conversationManager } from '../assistant/conversationManager.js';
+import { memoryService } from '../memory/memoryService.js';
 
 const router = Router();
+
+router.get('/conversations', (req, res) => {
+  const limit = Number(req.query.limit) || 30;
+  res.json({
+    conversations: conversationManager.listConversations(limit),
+  });
+});
+
+router.get('/:conversationId', (req, res) => {
+  const history = conversationManager.getHistory(req.params.conversationId);
+  if (!history) {
+    return res.status(404).json({
+      error: {
+        code: 'CONVERSATION_NOT_FOUND',
+        message: 'Conversation not found.',
+      },
+    });
+  }
+  return res.json(history);
+});
 
 router.post('/', validateChatRequest, async (req, res, next) => {
   try {
@@ -16,13 +37,31 @@ router.post('/', validateChatRequest, async (req, res, next) => {
       message
     );
 
+    const relevantMemories = memoryService.retrieveRelevantMemories(message, {
+      limit: 4,
+      minScore: 0.3,
+    });
+    if (relevantMemories.length > 0) {
+      const memoryBlock = relevantMemories
+        .map((m) => `- [${m.category}] ${m.key}: ${m.content}`)
+        .join('\n');
+      contextMessages.splice(1, 0, {
+        role: 'system',
+        content: `Relevant user-approved personal memories (use only when applicable):\n${memoryBlock}`,
+      });
+    }
+
     const result = await runAssistantTurn({
       provider: requestedProvider,
       messages: contextMessages,
     });
 
     if (!result.isFallback) {
-      conversationManager.appendTurn(activeConversationId, message, result.content);
+      conversationManager.appendTurn(activeConversationId, message, result.content, {
+        provider: result.provider,
+        model: result.model,
+        toolsUsed: result.toolsUsed || [],
+      });
     }
 
     res.json({

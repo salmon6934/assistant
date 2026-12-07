@@ -1,0 +1,85 @@
+{
+  "antigravity": {
+    "displayName": "Antigravity",
+    "aliases": ["antigravity ide"],
+    "type": "aumid",
+    "target": "Google.AntigravityIDE"
+  },
+  "black_myth_wukong": {
+    "displayName": "Black Myth Wukong",
+    "aliases": ["black myth", "wukong"],
+    "type": "uri",
+    "target": "steam://rungameid/2358720"
+  },
+  "brave": {
+    "displayName": "Brave",
+    "aliases": ["brave browser"],
+    "type": "aumid",
+    "target": "Brave"
+  },
+  "cyberpunk_2077": {
+    "displayName": "Cyberpunk 2077",
+    "aliases": ["cyberpunk"],
+    "type": "exe",
+    "target": "D:\\Games\\Cyberpunk 2077\\bin\\x64\\Cyberpunk2077.exe",
+    "cwd": "D:\\Games\\Cyberpunk 2077\\bin\\x64"
+  },
+  "discord": {
+    "displayName": "Discord",
+    "type": "aumid",
+    "target": "com.squirrel.Discord.Discord"
+  },
+  "dota_2": {
+    "displayName": "Dota 2",
+    "aliases": ["dota"],
+    "type": "uri",
+    "target": "steam://rungameid/570"
+  },
+  "forza_horizon_5": {
+    "displayName": "Forza Horizon 5",
+    "aliases": ["forza", "fh5"],
+    "type": "uri",
+    "target": "steam://rungameid/1551360"
+  },
+  "mortal_shell_2": {
+    "displayName": "Mortal Shell 2",
+    "aliases": ["mortal shell II"],
+    "type": "exe",
+    "target": "D:\\Games\\Mortal Shell II\\MortalShell2.exe",
+    "cwd": "D:\\Games\\Mortal Shell II"
+  },
+  "nier_automata": {
+    "displayName": "NieR Automata",
+    "aliases": ["nier"],
+    "type": "uri",
+    "target": "steam://rungameid/524220"
+  },
+  "phantom_blade_zero": {
+    "displayName": "Phantom Blade Zero",
+    "aliases": ["phantom blade"],
+    "type": "uri",
+    "target": "steam://rungameid/4115450"
+  },
+  "pico_park_2": {
+    "displayName": "PICO PARK 2",
+    "aliases": ["pico park"],
+    "type": "uri",
+    "target": "steam://rungameid/2644470"
+  },
+  "spotify": {
+    "displayName": "Spotify",
+    "type": "aumid",
+    "target": "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"
+  },
+  "steam": {
+    "displayName": "Steam",
+    "type": "uri",
+    "target": "steam://open/main"
+  },
+  "whatsapp": {
+    "displayName": "WhatsApp",
+    "aliases": ["wa"],
+    "type": "aumid",
+    "target": "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"
+  }
+}

@@ -1,10 +1,14 @@
 import express from 'express';
 import cors from 'cors';
 import { config } from './config/env.js';
+import { getDb } from './database/db.js';
 import healthRouter from './routes/health.js';
 import chatRouter from './routes/chat.js';
 import providersRouter from './routes/providers.js';
 import toolsRouter from './routes/tools.js';
+import { notesRouter, tasksRouter } from './routes/productivity.js';
+import memoryRouter from './routes/memory.js';
+import voiceRouter from './routes/voice.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 export function createApp() {
@@ -21,6 +25,10 @@ export function createApp() {
   app.use('/api/chat', chatRouter);
   app.use('/api/providers', providersRouter);
   app.use('/api/tools', toolsRouter);
+  app.use('/api/notes', notesRouter);
+  app.use('/api/tasks', tasksRouter);
+  app.use('/api/memories', memoryRouter);
+  app.use('/api/voice', voiceRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
@@ -31,6 +39,7 @@ export function createApp() {
 const app = createApp();
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'))) {
+  getDb();
   app.listen(config.port, () => {
     console.log(`Assistant backend listening on http://localhost:${config.port}`);
   });

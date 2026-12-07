@@ -1,3 +1,28 @@
+import { openApplicationTool } from './apps/openApplication.js';
+import { openWebsiteTool } from './web/openWebsite.js';
+import { searchBookmarksTool } from './web/searchBookmarks.js';
+import { searchWebTool } from './web/searchWeb.js';
+import { searchFilesTool } from './files/searchFiles.js';
+import { summarizeDocumentTool } from './documents/summarizeDocument.js';
+import {
+  browserNavigateTool,
+  browserGetTitleTool,
+  browserExtractTextTool,
+  browserSubmitFormTool,
+} from './browser/browserTools.js';
+import {
+  createNoteTool,
+  getNotesTool,
+  createTaskTool,
+  listTasksTool,
+  completeTaskTool,
+} from './productivity/productivityTools.js';
+import {
+  saveMemoryTool,
+  recallMemoriesTool,
+  deleteMemoryTool,
+} from '../memory/memoryTools.js';
+
 export const getCurrentDatetimeTool = {
   name: 'get_current_datetime',
   description:
@@ -32,4 +57,22 @@ export const getCurrentDatetimeTool = {
 
 export function registerBuiltinTools(registry) {
   registry.register(getCurrentDatetimeTool);
+  registry.register(openApplicationTool);
+  registry.register(openWebsiteTool);
+  registry.register(searchBookmarksTool);
+  registry.register(searchWebTool);
+  registry.register(searchFilesTool);
+  registry.register(summarizeDocumentTool);
+  registry.register(browserNavigateTool);
+  registry.register(browserGetTitleTool);
+  registry.register(browserExtractTextTool);
+  registry.register(browserSubmitFormTool);
+  registry.register(createNoteTool);
+  registry.register(getNotesTool);
+  registry.register(createTaskTool);
+  registry.register(listTasksTool);
+  registry.register(completeTaskTool);
+  registry.register(saveMemoryTool);
+  registry.register(recallMemoriesTool);
+  registry.register(deleteMemoryTool);
 }

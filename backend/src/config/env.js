@@ -21,4 +21,7 @@ export const config = {
   geminiModel: (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
   maxConversationMessages: Number(process.env.MAX_CONVERSATION_MESSAGES) || 20,
   maxContextChars: Number(process.env.MAX_CONTEXT_CHARS) || 12000,
+  databasePath: (
+    process.env.DATABASE_PATH || path.resolve(repoRoot, 'database', 'assistant.db')
+  ).trim(),
 };
