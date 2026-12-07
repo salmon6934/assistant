@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { AlertCircle, Bot, User, X } from 'lucide-react';
+import { AlertCircle, Bot, Check, User, Wrench, X } from 'lucide-react';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 
@@ -84,6 +84,8 @@ export default function MessageList({
       ) : (
         messages.map((msg) => {
           const isUser = msg.role === 'user';
+          const hasTools = !isUser && Array.isArray(msg.toolsUsed) && msg.toolsUsed.length > 0;
+
           return (
             <article
               key={msg.id}
@@ -102,15 +104,57 @@ export default function MessageList({
                 {isUser ? <User size={15} /> : <Bot size={15} />}
               </div>
               <div className={`flex min-w-0 flex-col gap-1 ${isUser ? 'items-end' : ''}`}>
-                <div
-                  className={`rounded-xl border px-[15px] py-[11px] text-[14.5px] leading-[1.55] break-words whitespace-pre-wrap text-[#eef2f7] ${
-                    isUser
-                      ? 'border-[#2a3f6b] bg-[#1d2b48]'
-                      : 'border-[#1f293d] bg-[#111622]'
-                  }`}
-                >
-                  {msg.content}
+                <div className="flex items-start gap-2">
+                  <div
+                    className={`rounded-xl border px-[15px] py-[11px] text-[14.5px] leading-[1.55] break-words whitespace-pre-wrap text-[#eef2f7] ${
+                      isUser
+                        ? 'border-[#2a3f6b] bg-[#1d2b48]'
+                        : 'border-[#1f293d] bg-[#111622]'
+                    }`}
+                  >
+                    {msg.content}
+                  </div>
+
+                  {hasTools && (
+                    <div className="group relative mt-1 shrink-0">
+                      <button
+                        type="button"
+                        className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[#1f293d] bg-[#111622] text-[#9aa7bd] transition-colors duration-150 hover:border-[#334566] hover:bg-[#171e2e] hover:text-blue-400"
+                        aria-label={`Tools used: ${msg.toolsUsed.map((t) => t.name).join(', ')}`}
+                      >
+                        <Wrench size={13} aria-hidden="true" />
+                      </button>
+
+                      <div
+                        role="tooltip"
+                        className="pointer-events-none absolute top-full right-0 z-20 mt-1.5 w-max max-w-[260px] rounded-lg border border-[#2d3b59] bg-[#171e2e] p-2.5 text-xs text-[#eef2f7] opacity-0 shadow-lg transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100"
+                      >
+                        <div className="mb-1.5 font-medium text-[#9aa7bd]">Tools used</div>
+                        <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                          {msg.toolsUsed.map((tool, idx) => (
+                            <li
+                              key={`${tool.name}-${idx}`}
+                              className="flex items-center justify-between gap-3 font-mono text-[11.5px]"
+                            >
+                              <span className="inline-flex items-center gap-1.5 text-[#eef2f7]">
+                                {tool.ok ? (
+                                  <Check size={12} className="text-emerald-400" aria-hidden="true" />
+                                ) : (
+                                  <X size={12} className="text-red-400" aria-hidden="true" />
+                                )}
+                                <span>{tool.name}</span>
+                              </span>
+                              {typeof tool.durationMs === 'number' && (
+                                <span className="text-[#6c7a93]">{tool.durationMs}ms</span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  )}
                 </div>
+
                 <span className="px-0.5 font-mono text-[11px] text-[#6c7a93]">
                   {isUser ? 'You' : 'Assistant'} · {msg.timestamp}
                 </span>

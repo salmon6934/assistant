@@ -22,14 +22,16 @@ export class ProviderError extends Error {
 export function normalizeResponse({
   provider,
   model,
-  content,
+  content = '',
+  toolCalls = [],
   usage = null,
   latencyMs = 0,
 }) {
   return {
     provider,
     model,
-    content: content.trim(),
+    content: typeof content === 'string' ? content.trim() : '',
+    toolCalls: Array.isArray(toolCalls) ? toolCalls : [],
     usage: usage
       ? {
           inputTokens: usage.inputTokens ?? null,

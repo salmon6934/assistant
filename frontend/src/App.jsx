@@ -49,6 +49,7 @@ export default function App() {
         id: crypto.randomUUID(),
         role: 'assistant',
         content: data.reply,
+        toolsUsed: Array.isArray(data.toolsUsed) ? data.toolsUsed : [],
         timestamp: formatTimestamp(data.timestamp),
       };
 

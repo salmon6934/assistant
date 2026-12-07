@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { validateChatRequest } from '../middleware/validateChat.js';
-import { llmGateway } from '../llm/gateway.js';
+import { runAssistantTurn } from '../assistant/agentRunner.js';
 import { conversationManager } from '../assistant/conversationManager.js';
 
 const router = Router();
@@ -16,7 +16,7 @@ router.post('/', validateChatRequest, async (req, res, next) => {
       message
     );
 
-    const result = await llmGateway.generate({
+    const result = await runAssistantTurn({
       provider: requestedProvider,
       messages: contextMessages,
     });
@@ -34,6 +34,7 @@ router.post('/', validateChatRequest, async (req, res, next) => {
       latencyMs: result.latencyMs,
       failoverUsed: Boolean(result.failoverUsed),
       isFallback: Boolean(result.isFallback),
+      toolsUsed: result.toolsUsed || [],
       attempts: result.attempts || [],
       historyLength: conversationManager.getHistory(activeConversationId)?.messages.length || 0,
       timestamp: new Date().toISOString(),

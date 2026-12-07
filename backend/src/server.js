@@ -4,6 +4,7 @@ import { config } from './config/env.js';
 import healthRouter from './routes/health.js';
 import chatRouter from './routes/chat.js';
 import providersRouter from './routes/providers.js';
+import toolsRouter from './routes/tools.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 export function createApp() {
@@ -19,6 +20,7 @@ export function createApp() {
   app.use('/api/health', healthRouter);
   app.use('/api/chat', chatRouter);
   app.use('/api/providers', providersRouter);
+  app.use('/api/tools', toolsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
