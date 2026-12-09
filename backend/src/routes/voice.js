@@ -7,6 +7,7 @@ import { memoryService } from '../memory/memoryService.js';
 import { runAssistantTurn } from '../assistant/agentRunner.js';
 
 const router = Router();
+const ALLOWED_STT_MODELS = new Set(['tiny.en', 'base.en', 'small.en']);
 
 router.get('/status', (_req, res) => {
   res.json({
@@ -24,7 +25,11 @@ router.post(
   async (req, res, next) => {
     try {
       const mimeType = req.headers['content-type'] || 'audio/webm';
-      const result = await transcribeAudioBuffer(req.body, mimeType);
+      const requestedModel =
+        typeof req.query?.model === 'string' && ALLOWED_STT_MODELS.has(req.query.model.trim())
+          ? req.query.model.trim()
+          : undefined;
+      const result = await transcribeAudioBuffer(req.body, mimeType, { model: requestedModel });
       res.json(result);
     } catch (err) {
       next(err);
@@ -41,6 +46,7 @@ router.post(
       const mimeType = req.headers['content-type'] || 'audio/webm';
       const requestedConvId = req.headers['x-conversation-id'];
       const requestedProvider = req.headers['x-provider'];
+      const requestedUserName = req.headers['x-user-name'];
       const activeConversationId =
         typeof requestedConvId === 'string' && requestedConvId.trim()
           ? requestedConvId.trim()
@@ -60,7 +66,13 @@ router.post(
       const llmStart = Date.now();
       const contextMessages = conversationManager.buildContextMessages(
         activeConversationId,
-        transcript
+        transcript,
+        {
+          userName:
+            typeof requestedUserName === 'string' && requestedUserName.trim()
+              ? requestedUserName.trim()
+              : undefined,
+        }
       );
 
       const relevantMemories = memoryService.retrieveRelevantMemories(transcript, {

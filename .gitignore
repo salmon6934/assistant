@@ -38,6 +38,7 @@ test-results/
 instructions.txt
 tasks.md
 progress.md
+future improvements.md
 
 .agents/
 skills-lock.json

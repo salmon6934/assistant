@@ -22,6 +22,32 @@ function findBraveExecutable() {
   return candidates.find((p) => fs.existsSync(p)) || null;
 }
 
+export function openUrlInBrowser(url, spawnFn = spawn) {
+  const check = validateWebsiteUrl(url);
+  if (!check.valid) {
+    const err = new Error(check.error);
+    err.code = 'INVALID_URL';
+    throw err;
+  }
+
+  const braveExe = findBraveExecutable();
+  if (braveExe) {
+    launchDetached(braveExe, [check.url], spawnFn);
+    return {
+      opened: true,
+      browser: 'Brave Browser',
+      url: check.url,
+    };
+  }
+
+  launchDetached('C:\\Windows\\explorer.exe', [check.url], spawnFn);
+  return {
+    opened: true,
+    browser: 'Default Browser',
+    url: check.url,
+  };
+}
+
 export function createOpenWebsiteTool({ spawnFn = spawn } = {}) {
   return {
     name: 'open_website',
@@ -43,29 +69,7 @@ export function createOpenWebsiteTool({ spawnFn = spawn } = {}) {
       additionalProperties: false,
     },
     async execute({ url }) {
-      const check = validateWebsiteUrl(url);
-      if (!check.valid) {
-        const err = new Error(check.error);
-        err.code = 'INVALID_URL';
-        throw err;
-      }
-
-      const braveExe = findBraveExecutable();
-      if (braveExe) {
-        launchDetached(braveExe, [check.url], spawnFn);
-        return {
-          opened: true,
-          browser: 'Brave Browser',
-          url: check.url,
-        };
-      }
-
-      launchDetached('C:\\Windows\\explorer.exe', [check.url], spawnFn);
-      return {
-        opened: true,
-        browser: 'Default Browser',
-        url: check.url,
-      };
+      return openUrlInBrowser(url, spawnFn);
     },
   };
 }

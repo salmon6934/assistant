@@ -1,14 +1,14 @@
 import { spawn } from 'node:child_process';
 import { resolveAllowedApp } from './allowlist.js';
 
-function launchDetached(command, args, { cwd, spawnFn = spawn } = {}) {
+function launchDetached(command, args, { cwd, windowsHide = false, spawnFn = spawn } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawnFn(command, args, {
       cwd,
       detached: true,
       stdio: 'ignore',
       shell: false,
-      windowsHide: false,
+      windowsHide,
     });
 
     if (typeof child?.once !== 'function') {
@@ -86,6 +86,7 @@ export function createOpenApplicationTool({ spawnFn = spawn } = {}) {
       try {
         await launchDetached(resolved.command, resolved.args, {
           cwd: resolved.cwd,
+          windowsHide: resolved.windowsHide,
           spawnFn,
         });
       } catch (spawnErr) {

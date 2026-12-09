@@ -1,84 +1,147 @@
 {
   "antigravity": {
     "displayName": "Antigravity",
-    "aliases": ["antigravity ide"],
+    "aliases": [
+      "antigravity ide",
+      "anti gravity",
+      "anti-gravity"
+    ],
     "type": "aumid",
     "target": "Google.AntigravityIDE"
   },
   "black_myth_wukong": {
     "displayName": "Black Myth Wukong",
-    "aliases": ["black myth", "wukong"],
+    "aliases": [
+      "black myth",
+      "wukong",
+      "black myth wu kong",
+      "wu kong"
+    ],
     "type": "uri",
     "target": "steam://rungameid/2358720"
   },
   "brave": {
     "displayName": "Brave",
-    "aliases": ["brave browser"],
+    "aliases": [
+      "brave browser",
+      "rave",
+      "brave"
+    ],
     "type": "aumid",
     "target": "Brave"
   },
   "cyberpunk_2077": {
     "displayName": "Cyberpunk 2077",
-    "aliases": ["cyberpunk"],
+    "aliases": [
+      "cyberpunk",
+      "cyber punk",
+      "cyber punk 2077"
+    ],
     "type": "exe",
     "target": "D:\\Games\\Cyberpunk 2077\\bin\\x64\\Cyberpunk2077.exe",
     "cwd": "D:\\Games\\Cyberpunk 2077\\bin\\x64"
   },
   "discord": {
     "displayName": "Discord",
+    "aliases": [
+      "this card",
+      "discard",
+      "this chord",
+      "discort",
+      "dis cord"
+    ],
     "type": "aumid",
     "target": "com.squirrel.Discord.Discord"
   },
   "dota_2": {
     "displayName": "Dota 2",
-    "aliases": ["dota"],
+    "aliases": [
+      "dota",
+      "dota 2",
+      "dota two",
+      "daughter 2",
+      "daughter two"
+    ],
     "type": "uri",
     "target": "steam://rungameid/570"
   },
   "forza_horizon_5": {
     "displayName": "Forza Horizon 5",
-    "aliases": ["forza", "fh5"],
+    "aliases": [
+      "forza",
+      "fh5",
+      "forza horizon five",
+      "forza 5"
+    ],
     "type": "uri",
     "target": "steam://rungameid/1551360"
   },
   "mortal_shell_2": {
     "displayName": "Mortal Shell 2",
-    "aliases": ["mortal shell II"],
+    "aliases": [
+      "mortal shell II",
+      "mortal shell two",
+      "mortal shell"
+    ],
     "type": "exe",
     "target": "D:\\Games\\Mortal Shell II\\MortalShell2.exe",
     "cwd": "D:\\Games\\Mortal Shell II"
   },
   "nier_automata": {
     "displayName": "NieR Automata",
-    "aliases": ["nier"],
+    "aliases": [
+      "nier",
+      "near automata",
+      "near"
+    ],
     "type": "uri",
     "target": "steam://rungameid/524220"
   },
   "phantom_blade_zero": {
     "displayName": "Phantom Blade Zero",
-    "aliases": ["phantom blade"],
+    "aliases": [
+      "phantom blade",
+      "phantom blade 0"
+    ],
     "type": "uri",
     "target": "steam://rungameid/4115450"
   },
   "pico_park_2": {
     "displayName": "PICO PARK 2",
-    "aliases": ["pico park"],
+    "aliases": [
+      "pico park",
+      "pico park two",
+      "pico"
+    ],
     "type": "uri",
     "target": "steam://rungameid/2644470"
   },
   "spotify": {
     "displayName": "Spotify",
+    "aliases": [
+      "spot if i",
+      "spotty"
+    ],
     "type": "aumid",
     "target": "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"
   },
   "steam": {
     "displayName": "Steam",
+    "aliases": [
+      "steem",
+      "stream"
+    ],
     "type": "uri",
     "target": "steam://open/main"
   },
   "whatsapp": {
     "displayName": "WhatsApp",
-    "aliases": ["wa"],
+    "aliases": [
+      "wa",
+      "what's up",
+      "what app",
+      "whats app"
+    ],
     "type": "aumid",
     "target": "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"
   }

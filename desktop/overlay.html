@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quixi Indicator</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      user-select: none;
+    }
+
+    .wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      padding: 6px 10px;
+    }
+
+    .pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      height: 48px;
+      padding: 0 16px;
+      border-radius: 9999px;
+      background: rgba(11, 14, 20, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      color: #eef2f7;
+    }
+
+    .pill[data-phase='thinking'] {
+      border-color: rgba(251, 191, 36, 0.4);
+    }
+
+    .pill[data-phase='speaking'] {
+      border-color: rgba(52, 211, 153, 0.4);
+    }
+
+    .pill[data-phase='privacy'] {
+      border-color: rgba(248, 113, 113, 0.45);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      flex-shrink: 0;
+      background: #38bdf8;
+      animation: pulse 1.3s ease-in-out infinite;
+    }
+
+    .pill[data-phase='thinking'] .dot {
+      background: #fbbf24;
+    }
+
+    .pill[data-phase='speaking'] .dot {
+      background: #34d399;
+    }
+
+    .pill[data-phase='privacy'] .dot {
+      background: #f87171;
+      animation: none;
+    }
+
+    .text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .title {
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sub {
+      font-size: 11px;
+      color: #9aa7bd;
+      line-height: 1.2;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bars {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    .bar {
+      width: 3px;
+      height: 6px;
+      border-radius: 9999px;
+      background: #38bdf8;
+      transition: height 80ms ease;
+    }
+
+    .pill[data-phase='thinking'] .bar {
+      background: #fbbf24;
+    }
+
+    .pill[data-phase='speaking'] .bar {
+      background: #34d399;
+    }
+
+    .pill[data-phase='privacy'] .bars {
+      display: none;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        transform: scale(1);
+        opacity: 1;
+      }
+
+      50% {
+        transform: scale(1.28);
+        opacity: 0.65;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <div class="pill" id="pill" data-phase="listening">
+      <span class="dot"></span>
+      <div class="text">
+        <span class="title" id="title">Quixi is listening...</span>
+        <span class="sub" id="sub">Speak your command</span>
+      </div>
+      <div class="bars" id="bars" aria-hidden="true">
+        <span class="bar"></span>
+        <span class="bar"></span>
+        <span class="bar"></span>
+        <span class="bar"></span>
+      </div>
+    </div>
+  </div>
+  <script>
+    const desktop = window.assistantDesktop;
+    const pill = document.getElementById('pill');
+    const titleEl = document.getElementById('title');
+    const subEl = document.getElementById('sub');
+    const bars = Array.from(document.querySelectorAll('.bar'));
+
+    const WAKE_WORD_RE = /\b(?:hey\s+)?(?:quixi|quixy|quixey|quickie|quicksy|quick\s*see|quixie|kwiksy|kicksy)\b[,:\s]*|\bhey\s+(?:galaxy|pixie|dixie)\b[,:\s]*/i;
+    const SPEECH_RMS_THRESHOLD = 0.012;
+    const THINKING_PHRASES = [
+      'Thinking...',
+      'Pondering...',
+      'Working on it...',
+      'Connecting the dots...',
+      'Brewing a response...',
+      'Crunching thoughts...',
+      'Checking the details...',
+      'Putting it together...',
+      'Almost there...',
+      'On it...',
+    ];
+
+    function randomThinkingPhrase() {
+      return THINKING_PHRASES[Math.floor(Math.random() * THINKING_PHRASES.length)];
+    }
+
+    let backendUrl = 'http://localhost:3001';
+    let conversationId = null;
+    let settings = {
+      userName: 'Boss',
+      greetingEnabled: true,
+      spokenResponsesEnabled: true,
+      autoSpeechPlayback: true,
+      voiceName: '',
+      speechRate: 1,
+      speechVolume: 100,
+      wakeWordEnabled: true,
+      privacyMode: false,
+    };
+    let mainRecording = false;
+    let busy = false;
+    let wakeStream = null;
+    let wakeCtx = null;
+    let wakeTimer = null;
+    let wakeRecorder = null;
+    let wakeChecking = false;
+
+    function applyState(state = {}) {
+      const phase = state.phase || 'listening';
+      pill.setAttribute('data-phase', phase);
+      if (phase === 'listening') {
+        titleEl.textContent = state.title || 'Quixi is listening...';
+        subEl.textContent = state.subtitle || 'Speak your command';
+      } else if (phase === 'thinking') {
+        titleEl.textContent = state.title || 'Quixi is thinking...';
+        subEl.textContent = state.subtitle || 'Processing your command';
+      } else if (phase === 'speaking') {
+        titleEl.textContent = state.title || 'Quixi';
+        subEl.textContent = state.subtitle || 'Speaking...';
+      } else if (phase === 'privacy') {
+        titleEl.textContent = 'Privacy mode active';
+        subEl.textContent = 'Microphone is muted';
+      }
+
+      const level = Math.max(0, Math.min(1, Number(state.level ?? 0.35)));
+      bars.forEach((bar, idx) => {
+        const factor = [0.6, 1, 0.85, 0.55][idx % 4];
+        bar.style.height = Math.round(5 + level * 13 * factor) + 'px';
+      });
+    }
+
+    function computeRms(analyser, buf) {
+      analyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i += 1) {
+        const s = (buf[i] - 128) / 128;
+        sum += s * s;
+      }
+      return Math.sqrt(sum / buf.length);
+    }
+
+    function getMimeType() {
+      if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) return 'audio/webm;codecs=opus';
+      if (MediaRecorder.isTypeSupported('audio/webm')) return 'audio/webm';
+      return '';
+    }
+
+    async function playTts(text, { force = false } = {}) {
+      if (!text || !text.trim()) return;
+      if (!force && !settings.spokenResponsesEnabled) return;
+      await desktop?.setOverlayState({
+        phase: 'speaking',
+        title: 'Quixi',
+        subtitle: text.slice(0, 60),
+        level: 0.6,
+      });
+      try {
+        const res = await fetch(`${backendUrl}/api/voice/tts`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text,
+            voice: settings.voiceName || '',
+            rate: Number(settings.speechRate ?? 1),
+            volume: Number(settings.speechVolume ?? 100),
+          }),
+        });
+        if (!res.ok) return;
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        await new Promise((resolve) => {
+          const done = () => {
+            URL.revokeObjectURL(url);
+            resolve();
+          };
+          audio.addEventListener('ended', done, { once: true });
+          audio.addEventListener('error', done, { once: true });
+          audio.play().catch(done);
+        });
+      } catch {
+        // Ignore TTS playback failures
+      }
+    }
+
+    async function runTextCommand(message) {
+      if (busy || !message.trim()) return;
+      busy = true;
+      try {
+        await desktop?.setOverlayState({
+          phase: 'thinking',
+          title: 'Quixi',
+          subtitle: randomThinkingPhrase(),
+          level: 0.45,
+        });
+        const res = await fetch(`${backendUrl}/api/chat`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-user-name': settings.userName || 'Boss',
+          },
+          body: JSON.stringify({ message, conversationId, userName: settings.userName || 'Boss' }),
+        });
+        const data = await res.json();
+        if (data?.conversationId) {
+          conversationId = data.conversationId;
+          await desktop?.notifyConversationUpdated(conversationId);
+        }
+        if (data?.reply && settings.spokenResponsesEnabled && settings.autoSpeechPlayback) {
+          await playTts(data.reply);
+        }
+      } catch {
+        // Ignore transient chat errors
+      } finally {
+        busy = false;
+        await desktop?.setOverlayState({ phase: 'idle' });
+      }
+    }
+
+    async function captureAndConverse() {
+      if (busy || settings.privacyMode) return;
+      busy = true;
+      let stream = null;
+      let ctx = null;
+      let vadTimer = null;
+
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mimeType = getMimeType();
+        const recorder = mimeType
+          ? new MediaRecorder(stream, { mimeType })
+          : new MediaRecorder(stream);
+        const chunks = [];
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) chunks.push(e.data);
+        };
+
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        ctx = new AudioCtx();
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 512;
+        source.connect(analyser);
+        const buf = new Uint8Array(analyser.fftSize);
+
+        const blob = await new Promise((resolve) => {
+          const startedAt = Date.now();
+          let lastSpeechAt = startedAt;
+          let heardSpeech = false;
+
+          recorder.onstop = () => {
+            resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
+          };
+
+          recorder.start(250);
+          vadTimer = setInterval(() => {
+            if (recorder.state !== 'recording') return;
+            const rms = computeRms(analyser, buf);
+            const level = Math.min(1, rms * 8);
+            desktop?.setOverlayState({
+              phase: 'listening',
+              title: 'Quixi is listening...',
+              subtitle: 'Speak your command',
+              level,
+            });
+
+            const now = Date.now();
+            if (rms >= SPEECH_RMS_THRESHOLD) {
+              heardSpeech = true;
+              lastSpeechAt = now;
+            }
+            const silenceElapsed = now - lastSpeechAt;
+            const totalElapsed = now - startedAt;
+            if ((heardSpeech && silenceElapsed >= 2000) || (!heardSpeech && totalElapsed >= 4000) || totalElapsed >= 12000) {
+              recorder.stop();
+            }
+          }, 100);
+        });
+
+        if (vadTimer) clearInterval(vadTimer);
+        ctx?.close().catch(() => { });
+        stream?.getTracks().forEach((t) => t.stop());
+        stream = null;
+        ctx = null;
+
+        if (blob.size < 1000) return;
+
+        await desktop?.setOverlayState({
+          phase: 'thinking',
+          title: 'Quixi',
+          subtitle: randomThinkingPhrase(),
+          level: 0.45,
+        });
+
+        const res = await fetch(`${backendUrl}/api/voice/converse`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': blob.type || 'audio/webm',
+            'x-user-name': settings.userName || 'Boss',
+            ...(conversationId ? { 'x-conversation-id': conversationId } : {}),
+          },
+          body: blob,
+        });
+        const data = await res.json();
+        if (data?.conversationId) {
+          conversationId = data.conversationId;
+          await desktop?.notifyConversationUpdated(conversationId);
+        }
+        if (data?.reply && settings.spokenResponsesEnabled && settings.autoSpeechPlayback) {
+          await playTts(data.reply);
+        }
+      } catch {
+        // Ignore transient mic/network errors
+      } finally {
+        if (vadTimer) clearInterval(vadTimer);
+        ctx?.close().catch(() => { });
+        stream?.getTracks().forEach((t) => t.stop());
+        busy = false;
+        await desktop?.setOverlayState({ phase: 'idle' });
+      }
+    }
+
+    function stopWakeListener() {
+      if (wakeTimer) {
+        clearInterval(wakeTimer);
+        wakeTimer = null;
+      }
+      if (wakeRecorder && wakeRecorder.state === 'recording') {
+        try {
+          wakeRecorder.stop();
+        } catch { }
+      }
+      wakeRecorder = null;
+      if (wakeCtx) {
+        wakeCtx.close().catch(() => { });
+        wakeCtx = null;
+      }
+      if (wakeStream) {
+        wakeStream.getTracks().forEach((t) => t.stop());
+        wakeStream = null;
+      }
+    }
+
+    async function startWakeListener() {
+      stopWakeListener();
+      if (!settings.wakeWordEnabled || settings.privacyMode) return;
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return;
+
+      try {
+        wakeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        wakeCtx = new AudioCtx();
+        if (wakeCtx.state === 'suspended') {
+          await wakeCtx.resume();
+        }
+        desktop?.logWake?.(`wake_listener_started state=${wakeCtx.state}`);
+        const source = wakeCtx.createMediaStreamSource(wakeStream);
+        const analyser = wakeCtx.createAnalyser();
+        analyser.fftSize = 512;
+        source.connect(analyser);
+        const buf = new Uint8Array(analyser.fftSize);
+        const mimeType = getMimeType();
+
+        let chunks = [];
+        let capturing = false;
+        let captureStartMs = 0;
+        let lastSpeechMs = 0;
+
+        wakeTimer = setInterval(() => {
+          if (busy || mainRecording || wakeChecking || settings.privacyMode || !settings.wakeWordEnabled) {
+            if (capturing && wakeRecorder?.state === 'recording') {
+              try {
+                wakeRecorder.stop();
+              } catch { }
+            }
+            return;
+          }
+
+          const rms = computeRms(analyser, buf);
+          const now = Date.now();
+
+          if (!capturing) {
+            if (rms >= SPEECH_RMS_THRESHOLD) {
+              capturing = true;
+              captureStartMs = now;
+              lastSpeechMs = now;
+              chunks = [];
+              wakeRecorder = mimeType
+                ? new MediaRecorder(wakeStream, { mimeType })
+                : new MediaRecorder(wakeStream);
+              wakeRecorder.ondataavailable = (e) => {
+                if (e.data && e.data.size > 0) chunks.push(e.data);
+              };
+              wakeRecorder.onstop = async () => {
+                const blob = new Blob(chunks, { type: wakeRecorder?.mimeType || 'audio/webm' });
+                chunks = [];
+                capturing = false;
+                if (busy || mainRecording || settings.privacyMode || blob.size < 1000) return;
+
+                wakeChecking = true;
+                try {
+                  const res = await fetch(`${backendUrl}/api/voice/transcribe?model=tiny.en`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': blob.type || 'audio/webm' },
+                    body: blob,
+                  });
+                  if (!res.ok) {
+                    desktop?.logWake?.(`transcribe_http_${res.status}`);
+                    return;
+                  }
+                  const data = await res.json();
+                  const text = (data?.text || '').trim();
+                  desktop?.logWake?.(`transcribed="${text}"`);
+                  const match = WAKE_WORD_RE.exec(text);
+                  if (match) {
+                    const trailing = text.slice(match.index + match[0].length).trim();
+                    if (trailing.length >= 2) {
+                      await runTextCommand(trailing);
+                    } else {
+                      await desktop?.setOverlayState({
+                        phase: 'listening',
+                        title: 'Quixi is listening...',
+                        subtitle: 'Speak your command',
+                        level: 0.35,
+                      });
+                      if (settings.greetingEnabled && settings.spokenResponsesEnabled) {
+                        await playTts(`Yes ${settings.userName || 'Boss'}?`);
+                        await desktop?.setOverlayState({
+                          phase: 'listening',
+                          title: 'Quixi is listening...',
+                          subtitle: 'Speak your command',
+                          level: 0.35,
+                        });
+                      }
+                      await captureAndConverse();
+                    }
+                  }
+                } catch (err) {
+                  desktop?.logWake?.(`transcribe_err=${err?.message || err}`);
+                } finally {
+                  wakeChecking = false;
+                }
+              };
+              wakeRecorder.start(250);
+            }
+            return;
+          }
+
+          if (rms >= SPEECH_RMS_THRESHOLD) {
+            lastSpeechMs = now;
+          }
+          if (now - lastSpeechMs >= 400 || now - captureStartMs >= 2200) {
+            if (wakeRecorder?.state === 'recording') {
+              try {
+                wakeRecorder.stop();
+              } catch { }
+            }
+          }
+        }, 100);
+      } catch (err) {
+        desktop?.logWake?.(`wake_start_err=${err?.message || err}`);
+        stopWakeListener();
+      }
+    }
+
+    if (desktop) {
+      desktop.onOverlayState((state) => applyState(state));
+      desktop.onMainRecording((rec) => {
+        mainRecording = Boolean(rec);
+      });
+      desktop.onActivateVoice(() => {
+        captureAndConverse();
+      });
+      desktop.onSettingsChanged((next) => {
+        const prevWake = settings.wakeWordEnabled && !settings.privacyMode;
+        settings = next || settings;
+        const nextWake = settings.wakeWordEnabled && !settings.privacyMode;
+        if (nextWake && !prevWake) {
+          startWakeListener();
+        } else if (!nextWake && prevWake) {
+          stopWakeListener();
+        }
+      });
+
+      Promise.all([desktop.getAppInfo(), desktop.getSettings()]).then(([info, s]) => {
+        if (info?.backendUrl) backendUrl = info.backendUrl;
+        if (info?.conversationId) conversationId = info.conversationId;
+        if (s) settings = s;
+        startWakeListener();
+      });
+    }
+  </script>
+</body>
+
+</html>

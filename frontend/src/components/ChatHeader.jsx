@@ -1,14 +1,19 @@
-import { Bot, Brain, RotateCcw, Square, Volume2, VolumeX } from 'lucide-react';
+import { Bot, Brain, Mic, MicOff, RotateCcw, Settings, Square, Volume2, VolumeX } from 'lucide-react';
 
 export default function ChatHeader({
   status,
   hasMessages,
   onReset,
   onOpenMemory,
+  onOpenSettings,
   isSpeaking = false,
   isMuted = false,
   onToggleMute,
   onStopSpeaking,
+  isElectron = false,
+  privacyMode = false,
+  wakeMicActive = false,
+  onTogglePrivacy,
 }) {
   const statusLabel =
     status === 'loading' ? 'Thinking...' : status === 'error' ? 'Attention needed' : 'Ready';
@@ -31,16 +36,48 @@ export default function ChatHeader({
         </div>
         <div className="flex flex-col gap-0.5">
           <h1 className="m-0 text-[15px] font-semibold tracking-[-0.015em] text-[#eef2f7]">
-            Personal AI Assistant
+            Quixi
           </h1>
           <div className="inline-flex items-center gap-1.5 text-xs text-[#9aa7bd]" aria-live="polite">
             <span className={`h-[7px] w-[7px] rounded-full ${dotClass}`} aria-hidden="true" />
             <span>{isSpeaking ? 'Speaking...' : statusLabel}</span>
+            {isElectron && (
+              <span className="ml-1 inline-flex items-center gap-1 text-[11px] text-[#6c7a93]">
+                ·{' '}
+                {privacyMode ? (
+                  <span className="text-red-400">Mic muted (Privacy)</span>
+                ) : wakeMicActive ? (
+                  <span className="inline-flex items-center gap-1 text-sky-400">
+                    <Mic size={10} aria-hidden="true" />
+                    Wake: &quot;Quixi&quot;
+                  </span>
+                ) : (
+                  <span>Standby</span>
+                )}
+              </span>
+            )}
           </div>
         </div>
       </div>
 
       <div className="flex items-center gap-2">
+        {isElectron && (
+          <button
+            type="button"
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[13px] font-medium transition-colors duration-150 ${
+              privacyMode
+                ? 'border-red-500/40 bg-red-500/15 text-red-300 hover:bg-red-500/25'
+                : 'border-[#1f293d] bg-[#111622] text-[#9aa7bd] hover:border-[#2f3e5c] hover:bg-[#1e2638] hover:text-[#eef2f7]'
+            }`}
+            onClick={onTogglePrivacy}
+            title={privacyMode ? 'Disable privacy mode (enable mic)' : 'Enable privacy mode (mute mic)'}
+            aria-label={privacyMode ? 'Disable privacy mode' : 'Enable privacy mode'}
+          >
+            {privacyMode ? <MicOff size={14} aria-hidden="true" /> : <Mic size={14} aria-hidden="true" />}
+            <span className="hidden sm:inline">{privacyMode ? 'Privacy' : 'Mic On'}</span>
+          </button>
+        )}
+
         {isSpeaking && (
           <button
             type="button"
@@ -75,6 +112,16 @@ export default function ChatHeader({
         >
           <Brain size={14} aria-hidden="true" />
           <span>Memory</span>
+        </button>
+
+        <button
+          type="button"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#1f293d] bg-[#111622] px-2.5 py-1.5 text-[13px] font-medium text-[#9aa7bd] transition-colors duration-150 hover:border-[#2f3e5c] hover:bg-[#1e2638] hover:text-[#eef2f7]"
+          onClick={onOpenSettings}
+          title="Open settings"
+          aria-label="Open settings"
+        >
+          <Settings size={14} aria-hidden="true" />
         </button>
 
         <button

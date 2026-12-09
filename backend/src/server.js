@@ -9,6 +9,8 @@ import toolsRouter from './routes/tools.js';
 import { notesRouter, tasksRouter } from './routes/productivity.js';
 import memoryRouter from './routes/memory.js';
 import voiceRouter from './routes/voice.js';
+import appsRouter from './routes/apps.js';
+import spotifyRouter from './routes/spotify.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 export function createApp() {
@@ -16,7 +18,13 @@ export function createApp() {
 
   app.use(
     cors({
-      origin: config.corsOrigin,
+      origin(origin, callback) {
+        if (!origin || origin === 'null' || origin === config.corsOrigin) {
+          callback(null, true);
+          return;
+        }
+        callback(new Error(`CORS origin not allowed: ${origin}`));
+      },
     })
   );
   app.use(express.json({ limit: '1mb' }));
@@ -29,6 +37,8 @@ export function createApp() {
   app.use('/api/tasks', tasksRouter);
   app.use('/api/memories', memoryRouter);
   app.use('/api/voice', voiceRouter);
+  app.use('/api/apps', appsRouter);
+  app.use('/api/spotify', spotifyRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

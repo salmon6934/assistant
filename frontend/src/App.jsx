@@ -3,7 +3,9 @@ import ChatHeader from './components/ChatHeader.jsx';
 import MessageList from './components/MessageList.jsx';
 import ChatInput from './components/ChatInput.jsx';
 import MemoryDrawer from './components/MemoryDrawer.jsx';
+import SettingsDrawer from './components/SettingsDrawer.jsx';
 import {
+  clearAllConversations,
   converseVoice,
   fetchConversationHistory,
   resetConversation,
@@ -11,6 +13,7 @@ import {
 } from './services/api.js';
 import { useVoiceRecorder } from './hooks/useVoiceRecorder.js';
 import { useSpeechPlayer } from './hooks/useSpeechPlayer.js';
+import { useAppSettings } from './hooks/useAppSettings.js';
 
 const ACTIVE_CONVERSATION_KEY = 'aiassistant:activeConversationId';
 
@@ -38,12 +41,14 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
   const [memoryOpen, setMemoryOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [lastVoiceLatency, setLastVoiceLatency] = useState(null);
 
+  const { isElectron, settings, updateSettings } = useAppSettings();
   const inFlightRef = useRef(false);
   const requestAbortRef = useRef(null);
   const pttActiveRef = useRef(false);
-  const speech = useSpeechPlayer();
+  const speech = useSpeechPlayer(settings, updateSettings);
 
   const handleVoiceAudio = useCallback(
     async (audioBlob) => {
@@ -58,6 +63,7 @@ export default function App() {
       try {
         const data = await converseVoice(audioBlob, {
           conversationId,
+          userName: settings.userName,
           signal: controller.signal,
         });
 
@@ -99,17 +105,16 @@ export default function App() {
         setIsLoading(false);
       }
     },
-    [conversationId, speech]
+    [conversationId, settings.userName, speech]
   );
 
   const voice = useVoiceRecorder({
     onAudioCaptured: handleVoiceAudio,
   });
 
-  useEffect(() => {
-    let active = true;
-    fetchConversationHistory(conversationId).then((history) => {
-      if (!active || !history || !Array.isArray(history.messages)) return;
+  const refreshHistory = useCallback((convId) => {
+    fetchConversationHistory(convId).then((history) => {
+      if (!history || !Array.isArray(history.messages)) return;
       setMessages(
         history.messages.map((m) => ({
           id: String(m.id ?? crypto.randomUUID()),
@@ -120,10 +125,35 @@ export default function App() {
         }))
       );
     });
+  }, []);
+
+  useEffect(() => {
+    refreshHistory(conversationId);
+  }, [conversationId, refreshHistory]);
+
+  useEffect(() => {
+    if (!isElectron) return undefined;
+    window.assistantDesktop.setMainRecording?.(voice.isRecording);
+  }, [isElectron, voice.isRecording]);
+
+  useEffect(() => {
+    if (!isElectron) return undefined;
+    window.assistantDesktop.getAppInfo?.().then((info) => {
+      if (info?.conversationId && info.conversationId !== conversationId) {
+        setConversationId(info.conversationId);
+      }
+    });
+    const unsubConv = window.assistantDesktop.onConversationUpdated?.((updatedId) => {
+      if (updatedId && updatedId !== conversationId) {
+        setConversationId(updatedId);
+      } else {
+        refreshHistory(updatedId || conversationId);
+      }
+    });
     return () => {
-      active = false;
+      unsubConv?.();
     };
-  }, [conversationId]);
+  }, [isElectron, conversationId, refreshHistory]);
 
   // Push-to-Talk (hold Space outside text inputs) + interruption
   useEffect(() => {
@@ -133,7 +163,7 @@ export default function App() {
     };
 
     const onKeyDown = (e) => {
-      if (e.code !== 'Space' || e.repeat || memoryOpen) return;
+      if (e.code !== 'Space' || e.repeat || memoryOpen || settingsOpen) return;
       if (isEditableTarget(e.target)) return;
       e.preventDefault();
       if (!pttActiveRef.current && !voice.isRecording && !voice.isTranscribing && !isLoading) {
@@ -158,7 +188,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [isLoading, memoryOpen, speech, voice]);
+  }, [isLoading, memoryOpen, settingsOpen, speech, voice]);
 
   const handleSend = async (text) => {
     const cleanText = text.trim();
@@ -186,6 +216,7 @@ export default function App() {
       const data = await sendChatMessage({
         message: cleanText,
         conversationId,
+        userName: settings.userName,
         signal: controller.signal,
       });
 
@@ -229,11 +260,32 @@ export default function App() {
     } catch {
       // Ignore storage quota errors
     }
+    if (isElectron) {
+      window.assistantDesktop.setConversationId?.(nextId);
+    }
     setConversationId(nextId);
     setMessages([]);
     setLastVoiceLatency(null);
     setError(null);
     setInput('');
+  };
+
+  const handleClearAllHistory = async () => {
+    speech.stop();
+    await clearAllConversations();
+    const nextId = crypto.randomUUID();
+    try {
+      localStorage.setItem(ACTIVE_CONVERSATION_KEY, nextId);
+    } catch {
+      // Ignore storage quota errors
+    }
+    if (isElectron) {
+      window.assistantDesktop.setConversationId?.(nextId);
+    }
+    setConversationId(nextId);
+    setMessages([]);
+    setLastVoiceLatency(null);
+    setError(null);
   };
 
   const status = error ? 'error' : isLoading ? 'loading' : 'ready';
@@ -245,10 +297,17 @@ export default function App() {
         hasMessages={messages.length > 0}
         onReset={handleReset}
         onOpenMemory={() => setMemoryOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
         isSpeaking={speech.isSpeaking}
         isMuted={speech.isMuted}
         onToggleMute={speech.toggleMute}
         onStopSpeaking={speech.stop}
+        isElectron={isElectron}
+        privacyMode={settings.privacyMode}
+        wakeMicActive={settings.wakeWordEnabled && !settings.privacyMode}
+        onTogglePrivacy={() => {
+          updateSettings({ privacyMode: !settings.privacyMode });
+        }}
       />
       <MessageList
         messages={messages}
@@ -275,6 +334,16 @@ export default function App() {
         onStopRecording={voice.stopRecording}
       />
       <MemoryDrawer isOpen={memoryOpen} onClose={() => setMemoryOpen(false)} />
+      <SettingsDrawer
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={settings}
+        onUpdateSettings={updateSettings}
+        availableVoices={speech.availableVoices}
+        onPreviewVoice={() => speech.previewVoice()}
+        isElectron={isElectron}
+        onClearHistory={handleClearAllHistory}
+      />
     </div>
   );
 }

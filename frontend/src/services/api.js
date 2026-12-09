@@ -1,6 +1,10 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  (typeof window !== 'undefined' && window.location?.protocol === 'file:'
+    ? window.assistantDesktop?.backendUrl || 'http://localhost:3001'
+    : '');
 
-export async function sendChatMessage({ message, conversationId, signal }) {
+export async function sendChatMessage({ message, conversationId, userName, signal }) {
   let response;
 
   try {
@@ -8,8 +12,9 @@ export async function sendChatMessage({ message, conversationId, signal }) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...(userName ? { 'x-user-name': userName } : {}),
       },
-      body: JSON.stringify({ message, conversationId }),
+      body: JSON.stringify({ message, conversationId, userName }),
       signal,
     });
   } catch (err) {
@@ -101,10 +106,11 @@ export async function deleteMemory(id) {
   return data;
 }
 
-export async function transcribeAudio(audioBlob) {
+export async function transcribeAudio(audioBlob, { model } = {}) {
   let response;
   try {
-    response = await fetch(`${API_BASE_URL}/api/voice/transcribe`, {
+    const query = model ? `?model=${encodeURIComponent(model)}` : '';
+    response = await fetch(`${API_BASE_URL}/api/voice/transcribe${query}`, {
       method: 'POST',
       headers: {
         'Content-Type': audioBlob.type || 'audio/webm',
@@ -129,7 +135,7 @@ export async function transcribeAudio(audioBlob) {
   return data;
 }
 
-export async function converseVoice(audioBlob, { conversationId, signal } = {}) {
+export async function converseVoice(audioBlob, { conversationId, userName, signal } = {}) {
   let response;
   try {
     const headers = {
@@ -137,6 +143,9 @@ export async function converseVoice(audioBlob, { conversationId, signal } = {}) 
     };
     if (conversationId) {
       headers['x-conversation-id'] = conversationId;
+    }
+    if (userName) {
+      headers['x-user-name'] = userName;
     }
 
     response = await fetch(`${API_BASE_URL}/api/voice/converse`, {
@@ -165,10 +174,78 @@ export async function converseVoice(audioBlob, { conversationId, signal } = {}) 
 }
 
 export async function fetchTtsVoices() {
-  const res = await fetch(`${API_BASE_URL}/api/voice/tts/voices`);
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/voice/tts/voices`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data?.voices) ? data.voices : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function clearAllConversations() {
+  const res = await fetch(`${API_BASE_URL}/api/chat/conversations/all`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    throw new Error('Failed to clear conversation history.');
+  }
+  return res.json();
+}
+
+export async function fetchAllowedApps() {
+  const res = await fetch(`${API_BASE_URL}/api/apps`);
   const data = await res.json();
-  if (!res.ok) throw new Error(data?.error?.message || 'Failed to load TTS voices.');
-  return data.voices || [];
+  if (!res.ok) throw new Error(data?.error?.message || 'Failed to load allowed apps.');
+  return Array.isArray(data?.apps) ? data.apps : [];
+}
+
+export async function fetchInstalledApps() {
+  const res = await fetch(`${API_BASE_URL}/api/apps/installed`);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error?.message || 'Failed to scan installed apps.');
+  return Array.isArray(data?.apps) ? data.apps : [];
+}
+
+export async function addAllowedAppApi(payload) {
+  const res = await fetch(`${API_BASE_URL}/api/apps`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error?.message || 'Failed to add application.');
+  return data.app;
+}
+
+export async function removeAllowedAppApi(key) {
+  const res = await fetch(`${API_BASE_URL}/api/apps/${encodeURIComponent(key)}`, {
+    method: 'DELETE',
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error?.message || 'Failed to remove application.');
+  return data;
+}
+
+export async function fetchSpotifyStatus() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/spotify/status`);
+    if (!res.ok) return { configured: false, connected: false };
+    return await res.json();
+  } catch {
+    return { configured: false, connected: false };
+  }
+}
+
+export function getSpotifyAuthUrl() {
+  const base = API_BASE_URL || 'http://127.0.0.1:3001';
+  return `${base.replace('localhost', '127.0.0.1')}/api/spotify/auth`;
+}
+
+export async function disconnectSpotifyApi() {
+  const res = await fetch(`${API_BASE_URL}/api/spotify/disconnect`, { method: 'POST' });
+  return res.json();
 }
 
 export async function synthesizeSpeech({ text, voice, rate, volume, signal }) {

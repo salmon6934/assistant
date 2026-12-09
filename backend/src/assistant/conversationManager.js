@@ -3,7 +3,15 @@ import { config } from '../config/env.js';
 import { getDb } from '../database/db.js';
 
 export const DEFAULT_SYSTEM_PROMPT =
-  'You are a helpful, concise personal desktop AI assistant. Answer clearly and accurately. When open_application succeeds, reply concisely with "Done! opened <app>" (using the tool\'s message). When open_application returns APP_NOT_ALLOWED, state clearly that you are not allowed to open that app.';
+  'You are Quixi, a helpful, concise personal desktop AI assistant. Answer clearly and accurately. When open_application succeeds, reply concisely with "Done! opened <app>" (using the tool\'s message). When open_application returns APP_NOT_ALLOWED, state clearly that you are not allowed to open that app.';
+
+export function buildSystemPrompt(userName = 'Boss', basePrompt = DEFAULT_SYSTEM_PROMPT) {
+  const safeName =
+    typeof userName === 'string' && userName.trim()
+      ? userName.trim().slice(0, 40)
+      : 'Boss';
+  return `${basePrompt} Address the user as "${safeName}" naturally in conversation.`;
+}
 
 function deriveTitle(text) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
@@ -83,9 +91,16 @@ export class ConversationManager {
     return this.getHistory(conv.id);
   }
 
-  buildContextMessages(conversationId, pendingUserMessage, systemPrompt = DEFAULT_SYSTEM_PROMPT) {
+  buildContextMessages(conversationId, pendingUserMessage, systemOrOptions = {}) {
     const db = this.dbProvider();
     const conv = this.getOrCreate(conversationId);
+    const systemPrompt =
+      typeof systemOrOptions === 'string'
+        ? systemOrOptions
+        : buildSystemPrompt(
+            systemOrOptions?.userName,
+            systemOrOptions?.systemPrompt || DEFAULT_SYSTEM_PROMPT
+          );
 
     const recentRows = db
       .prepare(
@@ -167,6 +182,12 @@ export class ConversationManager {
     const db = this.dbProvider();
     const info = db.prepare('DELETE FROM conversations WHERE id = ?').run(conversationId);
     return info.changes > 0;
+  }
+
+  clearAll() {
+    const db = this.dbProvider();
+    const info = db.prepare('DELETE FROM conversations').run();
+    return { deletedConversations: info.changes };
   }
 }
 

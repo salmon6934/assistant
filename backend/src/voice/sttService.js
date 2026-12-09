@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { listShortcutApps } from '../tools/apps/allowlist.js';
+import { listAllowedApps } from '../tools/apps/allowlist.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -45,9 +45,9 @@ export async function convertToWhisperWav(inputPath, outputPath) {
 }
 
 function buildInitialPrompt() {
-  const apps = listShortcutApps().map((a) => a.displayName);
+  const apps = listAllowedApps().map((a) => a.displayName);
   const terms = [...new Set([...apps, 'Task Manager', 'File Explorer', 'Settings'])];
-  return `Open ${terms.join(', ')}.`;
+  return `Hey Quixi, Quixi. Open ${terms.join(', ')}.`;
 }
 
 export async function transcribeAudioFile(filePath, { model = process.env.WHISPER_MODEL || 'base.en' } = {}) {
@@ -97,7 +97,7 @@ export async function transcribeAudioFile(filePath, { model = process.env.WHISPE
   }
 }
 
-export async function transcribeAudioBuffer(buffer, mimeType = 'audio/webm') {
+export async function transcribeAudioBuffer(buffer, mimeType = 'audio/webm', { model } = {}) {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
     const err = new Error('Recorded audio buffer is empty.');
     err.code = 'EMPTY_AUDIO';
@@ -119,7 +119,7 @@ export async function transcribeAudioBuffer(buffer, mimeType = 'audio/webm') {
   const rawPath = path.join(VOICE_TMP_DIR, `${crypto.randomUUID()}${mimeToExt(mimeType)}`);
   try {
     fs.writeFileSync(rawPath, buffer);
-    return await transcribeAudioFile(rawPath);
+    return await transcribeAudioFile(rawPath, model ? { model } : undefined);
   } finally {
     fs.rmSync(rawPath, { force: true });
   }

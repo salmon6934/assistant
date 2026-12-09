@@ -1,4 +1,11 @@
 import { openApplicationTool } from './apps/openApplication.js';
+import {
+  listSpotifyPlaylistsTool,
+  mediaControlTool,
+  playSpotifyPlaylistTool,
+  playSpotifySongTool,
+  playYoutubeVideoTool,
+} from './media/mediaTools.js';
 import { openWebsiteTool } from './web/openWebsite.js';
 import { searchBookmarksTool } from './web/searchBookmarks.js';
 import { searchWebTool } from './web/searchWeb.js';
@@ -58,6 +65,11 @@ export const getCurrentDatetimeTool = {
 export function registerBuiltinTools(registry) {
   registry.register(getCurrentDatetimeTool);
   registry.register(openApplicationTool);
+  registry.register(playYoutubeVideoTool);
+  registry.register(playSpotifySongTool);
+  registry.register(listSpotifyPlaylistsTool);
+  registry.register(playSpotifyPlaylistTool);
+  registry.register(mediaControlTool);
   registry.register(openWebsiteTool);
   registry.register(searchBookmarksTool);
   registry.register(searchWebTool);

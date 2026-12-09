@@ -173,7 +173,7 @@ export default function MessageList({
                 </div>
 
                 <span className="px-0.5 font-mono text-[11px] text-[#6c7a93]">
-                  {isUser ? 'You' : 'Assistant'} · {msg.timestamp}
+                  {isUser ? 'You' : 'Quixi'} · {msg.timestamp}
                 </span>
               </div>
             </article>
@@ -185,7 +185,7 @@ export default function MessageList({
         <div
           className="message-row flex w-full max-w-full items-start gap-3 self-start sm:max-w-[72ch]"
           aria-live="polite"
-          aria-label="Assistant is thinking"
+          aria-label="Quixi is thinking"
         >
           <div
             className="mt-0.5 flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg border border-[#1f293d] bg-[#111622] text-blue-400"

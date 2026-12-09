@@ -1,5 +1,5 @@
 export function validateChatRequest(req, res, next) {
-  const { message, conversationId, provider } = req.body ?? {};
+  const { message, conversationId, provider, userName } = req.body ?? {};
 
   if (typeof message !== 'string' || message.trim().length === 0) {
     return res.status(400).json({
@@ -38,6 +38,8 @@ export function validateChatRequest(req, res, next) {
     message: message.trim(),
     conversationId: conversationId ? conversationId.trim() : undefined,
     provider: provider ? provider.trim().toLowerCase() : undefined,
+    userName:
+      typeof userName === 'string' && userName.trim() ? userName.trim().slice(0, 40) : undefined,
   };
 
   return next();

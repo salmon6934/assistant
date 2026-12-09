@@ -81,7 +81,7 @@ export default function ChatInput({
               ? 'Listening...'
               : isTranscribing
                 ? 'Transcribing speech locally...'
-                : 'Message your assistant...'
+                : 'Message Quixi...'
           }
           aria-label="Message input"
           disabled={isLoading || isTranscribing}

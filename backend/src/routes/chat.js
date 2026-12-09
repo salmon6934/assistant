@@ -29,12 +29,14 @@ router.get('/:conversationId', (req, res) => {
 
 router.post('/', validateChatRequest, async (req, res, next) => {
   try {
-    const { message, conversationId, provider: requestedProvider } = req.validatedBody;
+    const { message, conversationId, provider: requestedProvider, userName } = req.validatedBody;
     const activeConversationId = conversationId || crypto.randomUUID();
+    const preferredName = userName || req.headers['x-user-name'];
 
     const contextMessages = conversationManager.buildContextMessages(
       activeConversationId,
-      message
+      message,
+      { userName: preferredName }
     );
 
     const relevantMemories = memoryService.retrieveRelevantMemories(message, {
@@ -99,6 +101,14 @@ router.post('/reset', (req, res) => {
     reset: true,
     conversationId: conversationId.trim(),
     existed,
+  });
+});
+
+router.delete('/conversations/all', (_req, res) => {
+  const result = conversationManager.clearAll();
+  return res.json({
+    cleared: true,
+    ...result,
   });
 });
 

@@ -24,4 +24,10 @@ export const config = {
   databasePath: (
     process.env.DATABASE_PATH || path.resolve(repoRoot, 'database', 'assistant.db')
   ).trim(),
+  spotifyClientId: (process.env.SPOTIFY_CLIENT_ID || '').trim(),
+  spotifyClientSecret: (process.env.SPOTIFY_CLIENT_SECRET || '').trim(),
+  spotifyRedirectUri: (
+    process.env.SPOTIFY_REDIRECT_URI ||
+    `http://127.0.0.1:${Number(process.env.PORT) || 3001}/api/spotify/callback`
+  ).trim(),
 };

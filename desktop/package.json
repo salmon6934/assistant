@@ -1,0 +1,17 @@
+{
+  "name": "aiassistant-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Electron desktop shell for the personal AI assistant",
+  "main": "main.js",
+  "type": "module",
+  "scripts": {
+    "start": "electron .",
+    "background": "electron . --background",
+    "dev": "electron . --dev",
+    "smoke": "electron . --smoke-test"
+  },
+  "devDependencies": {
+    "electron": "^45.6.2"
+  }
+}

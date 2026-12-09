@@ -15,7 +15,7 @@ function mapMicrophoneError(err) {
   return err?.message || 'Unable to access the microphone.';
 }
 
-export function useVoiceRecorder({ onTranscript, onAudioCaptured } = {}) {
+export function useVoiceRecorder({ onTranscript, onAudioCaptured, onLevel } = {}) {
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
@@ -25,18 +25,30 @@ export function useVoiceRecorder({ onTranscript, onAudioCaptured } = {}) {
   const streamRef = useRef(null);
   const chunksRef = useRef([]);
   const timerRef = useRef(null);
+  const vadTimerRef = useRef(null);
+  const audioCtxRef = useRef(null);
   const onTranscriptRef = useRef(onTranscript);
   const onAudioCapturedRef = useRef(onAudioCaptured);
+  const onLevelRef = useRef(onLevel);
 
   useEffect(() => {
     onTranscriptRef.current = onTranscript;
     onAudioCapturedRef.current = onAudioCaptured;
-  }, [onTranscript, onAudioCaptured]);
+    onLevelRef.current = onLevel;
+  }, [onTranscript, onAudioCaptured, onLevel]);
 
   const cleanupMedia = useCallback(() => {
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
+    }
+    if (vadTimerRef.current) {
+      clearInterval(vadTimerRef.current);
+      vadTimerRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
     }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
@@ -47,29 +59,30 @@ export function useVoiceRecorder({ onTranscript, onAudioCaptured } = {}) {
 
   useEffect(() => cleanupMedia, [cleanupMedia]);
 
-  const startRecording = useCallback(async () => {
-    if (isRecording || isTranscribing) return;
-    setMicError(null);
+  const startRecording = useCallback(
+    async ({ autoStopOnSilence = false, silenceMs = 2000, maxDurationMs = 12000 } = {}) => {
+      if (isRecording || isTranscribing) return;
+      setMicError(null);
 
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      setMicError('Microphone recording is not supported in this browser.');
-      return;
-    }
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+        setMicError('Microphone recording is not supported in this browser.');
+        return;
+      }
 
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-      chunksRef.current = [];
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        streamRef.current = stream;
+        chunksRef.current = [];
 
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : MediaRecorder.isTypeSupported('audio/webm')
-          ? 'audio/webm'
-          : '';
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : MediaRecorder.isTypeSupported('audio/webm')
+            ? 'audio/webm'
+            : '';
 
-      const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType })
-        : new MediaRecorder(stream);
+        const recorder = mimeType
+          ? new MediaRecorder(stream, { mimeType })
+          : new MediaRecorder(stream);
 
       recorder.ondataavailable = (event) => {
         if (event.data && event.data.size > 0) {
@@ -127,6 +140,50 @@ export function useVoiceRecorder({ onTranscript, onAudioCaptured } = {}) {
       timerRef.current = setInterval(() => {
         setRecordingSeconds((prev) => prev + 1);
       }, 1000);
+
+      if (autoStopOnSilence || typeof onLevelRef.current === 'function') {
+        const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextCtor) {
+          const audioCtx = new AudioContextCtor();
+          audioCtxRef.current = audioCtx;
+          const source = audioCtx.createMediaStreamSource(stream);
+          const analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 512;
+          source.connect(analyser);
+          const buf = new Uint8Array(analyser.fftSize);
+          const startedAt = Date.now();
+          let lastSpeechAt = startedAt;
+          let heardSpeech = false;
+
+          vadTimerRef.current = setInterval(() => {
+            if (!mediaRecorderRef.current || mediaRecorderRef.current.state !== 'recording') return;
+            analyser.getByteTimeDomainData(buf);
+            let sum = 0;
+            for (let i = 0; i < buf.length; i += 1) {
+              const s = (buf[i] - 128) / 128;
+              sum += s * s;
+            }
+            const rms = Math.sqrt(sum / buf.length);
+            const normalizedLevel = Math.min(1, rms * 8);
+            onLevelRef.current?.(normalizedLevel);
+
+            const now = Date.now();
+            if (rms >= 0.025) {
+              heardSpeech = true;
+              lastSpeechAt = now;
+            }
+
+            if (autoStopOnSilence) {
+              const silenceElapsed = now - lastSpeechAt;
+              const totalElapsed = now - startedAt;
+              const idleNoSpeech = !heardSpeech && totalElapsed >= Math.max(3500, silenceMs * 2);
+              if ((heardSpeech && silenceElapsed >= silenceMs) || idleNoSpeech || totalElapsed >= maxDurationMs) {
+                mediaRecorderRef.current.stop();
+              }
+            }
+          }, 100);
+        }
+      }
     } catch (err) {
       cleanupMedia();
       setMicError(mapMicrophoneError(err));
