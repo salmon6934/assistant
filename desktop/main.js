@@ -92,6 +92,19 @@ function pngChunk(type, data) {
 }
 
 function createTrayIcon() {
+  const customCandidates = [
+    path.join(__dirname, 'assets', 'tray.png'),
+    path.join(__dirname, 'assets', 'assistant.ico'),
+  ];
+  for (const candidate of customCandidates) {
+    if (fs.existsSync(candidate)) {
+      const img = nativeImage.createFromPath(candidate);
+      if (!img.isEmpty()) {
+        return img;
+      }
+    }
+  }
+
   const size = 32;
   const raw = Buffer.alloc(size * (1 + size * 4));
   const cx = (size - 1) / 2;
