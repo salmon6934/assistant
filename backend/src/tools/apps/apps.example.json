@@ -1,0 +1,20 @@
+{
+  "calculator": {
+    "displayName": "Calculator",
+    "aliases": ["calc"],
+    "type": "aumid",
+    "target": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"
+  },
+  "spotify": {
+    "displayName": "Spotify",
+    "aliases": ["spotty"],
+    "type": "aumid",
+    "target": "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"
+  },
+  "whatsapp": {
+    "displayName": "WhatsApp",
+    "aliases": ["wa"],
+    "type": "aumid",
+    "target": "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"
+  }
+}

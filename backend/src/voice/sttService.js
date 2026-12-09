@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import ffmpegPath from 'ffmpeg-static';
 import { listAllowedApps } from '../tools/apps/allowlist.js';
 
 const execFileAsync = promisify(execFile);
@@ -38,7 +39,7 @@ export function getSttStatus() {
 
 export async function convertToWhisperWav(inputPath, outputPath) {
   await execFileAsync(
-    'ffmpeg',
+    ffmpegPath || 'ffmpeg',
     ['-y', '-i', inputPath, '-vn', '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', outputPath],
     { windowsHide: true, timeout: 30_000 }
   );
@@ -47,7 +48,7 @@ export async function convertToWhisperWav(inputPath, outputPath) {
 function buildInitialPrompt() {
   const apps = listAllowedApps().map((a) => a.displayName);
   const terms = [...new Set([...apps, 'Task Manager', 'File Explorer', 'Settings'])];
-  return `Hey Quixi, Quixi. Open ${terms.join(', ')}.`;
+  return `Hey Quixi, OK Quixi. Open ${terms.join(', ')}.`;
 }
 
 export async function transcribeAudioFile(filePath, { model = process.env.WHISPER_MODEL || 'base.en' } = {}) {

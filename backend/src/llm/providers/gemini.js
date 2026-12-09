@@ -35,6 +35,8 @@ function toGeminiPayload(messages, fallbackMessage) {
   const systemParts = [];
   const contents = [];
 
+  const geminiNativeToolCallIds = new Set();
+
   for (const msg of messages) {
     if (msg.role === 'system') {
       systemParts.push(msg.content);
@@ -43,42 +45,50 @@ function toGeminiPayload(messages, fallbackMessage) {
 
     if (msg.role === 'assistant' && Array.isArray(msg.toolCalls) && msg.toolCalls.length > 0) {
       if (Array.isArray(msg.rawParts) && msg.rawParts.length > 0) {
+        for (const tc of msg.toolCalls) {
+          if (tc.id) geminiNativeToolCallIds.add(tc.id);
+        }
         contents.push({ role: 'model', parts: msg.rawParts });
         continue;
       }
-      const parts = [];
-      if (msg.content) parts.push({ text: msg.content });
-      for (const tc of msg.toolCalls) {
-        parts.push({
-          functionCall: {
-            name: tc.name,
-            args: tc.arguments || {},
-          },
-        });
-      }
-      contents.push({ role: 'model', parts });
+      // Cross-provider tool calls (e.g. from Groq) lack Gemini thoughtSignature;
+      // represent them as plain model text so Gemini 3.x accepts mid-turn failover.
+      const summary = msg.toolCalls
+        .map((tc) => `[Called tool ${tc.name} with ${JSON.stringify(tc.arguments || {})}]`)
+        .join('\n');
+      const text = msg.content ? `${msg.content}\n${summary}` : summary;
+      contents.push({ role: 'model', parts: [{ text }] });
       continue;
     }
 
     if (msg.role === 'tool') {
-      let parsedResponse = msg.content;
-      if (typeof msg.content === 'string') {
-        try {
-          parsedResponse = JSON.parse(msg.content);
-        } catch {
-          parsedResponse = { output: msg.content };
+      if (msg.toolCallId && geminiNativeToolCallIds.has(msg.toolCallId)) {
+        let parsedResponse = msg.content;
+        if (typeof msg.content === 'string') {
+          try {
+            parsedResponse = JSON.parse(msg.content);
+          } catch {
+            parsedResponse = { output: msg.content };
+          }
         }
+        contents.push({
+          role: 'user',
+          parts: [
+            {
+              functionResponse: {
+                name: msg.toolName,
+                response: parsedResponse,
+              },
+            },
+          ],
+        });
+        continue;
       }
+
+      const rawText = typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content);
       contents.push({
         role: 'user',
-        parts: [
-          {
-            functionResponse: {
-              name: msg.toolName,
-              response: parsedResponse,
-            },
-          },
-        ],
+        parts: [{ text: `[Tool ${msg.toolName} result]: ${rawText}` }],
       });
       continue;
     }
@@ -118,6 +128,8 @@ function toGeminiSchema(schema) {
   }
   if (schema.items) {
     out.items = toGeminiSchema(schema.items);
+  } else if (out.type === 'ARRAY') {
+    out.items = { type: 'STRING' };
   }
   if (Array.isArray(schema.required) && schema.required.length > 0) {
     out.required = schema.required;

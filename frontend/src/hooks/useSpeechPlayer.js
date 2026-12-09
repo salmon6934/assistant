@@ -134,7 +134,7 @@ export function useSpeechPlayer(settings = {}, onUpdateSettings) {
         reject(new Error('Web Speech synthesis is unavailable.'));
         return;
       }
-      const utterance = new SpeechSynthesisUtterance(text);
+      const utterance = new SpeechSynthesisUtterance(String(text).replace(/,\s+/g, ' '));
       const voices = window.speechSynthesis.getVoices() || [];
       if (voiceName) {
         const match = voices.find((v) => v.name === voiceName);

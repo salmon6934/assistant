@@ -9,9 +9,65 @@
     "start": "electron .",
     "background": "electron . --background",
     "dev": "electron . --dev",
-    "smoke": "electron . --smoke-test"
+    "smoke": "electron . --smoke-test",
+    "dist": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.quixi.assistant",
+    "productName": "Quixi",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "preload.cjs",
+      "overlay.html",
+      "settingsStore.js",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../frontend/dist",
+        "to": "frontend/dist"
+      },
+      {
+        "from": "../backend",
+        "to": "backend",
+        "filter": [
+          "**/*",
+          "!.env",
+          "!src/tools/apps/apps.json"
+        ]
+      },
+      {
+        "from": "../voice",
+        "to": "voice",
+        "filter": [
+          "*.py",
+          "*.ps1"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/assistant.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Quixi"
+    }
   },
   "devDependencies": {
-    "electron": "^45.6.2"
+    "electron": "^45.6.2",
+    "electron-builder": "^26.18.0"
   }
 }

@@ -18,10 +18,12 @@ import {
   addAllowedAppApi,
   disconnectSpotifyApi,
   fetchAllowedApps,
+  fetchApiKeyStatus,
   fetchInstalledApps,
   fetchSpotifyStatus,
   getSpotifyAuthUrl,
   removeAllowedAppApi,
+  saveApiKeys,
 } from '../services/api.js';
 
 const TABS = [
@@ -56,6 +58,19 @@ export default function SettingsDrawer({
   const [appsFeedback, setAppsFeedback] = useState(null);
   const [spotifyStatus, setSpotifyStatus] = useState({ configured: false, connected: false });
 
+  const [keyStatus, setKeyStatus] = useState({
+    hasGroqKey: false,
+    hasGeminiKey: false,
+    defaultProvider: 'groq',
+    hasSpotifyClientId: false,
+  });
+  const [groqKeyDraft, setGroqKeyDraft] = useState('');
+  const [geminiKeyDraft, setGeminiKeyDraft] = useState('');
+  const [spotifyClientIdDraft, setSpotifyClientIdDraft] = useState('');
+  const [providerDraft, setProviderDraft] = useState('groq');
+  const [keysFeedback, setKeysFeedback] = useState(null);
+  const [savingKeys, setSavingKeys] = useState(false);
+
   useEffect(() => {
     setNameDraft(settings.userName || 'Boss');
   }, [settings.userName]);
@@ -64,8 +79,15 @@ export default function SettingsDrawer({
     if (!isOpen) {
       setConfirmClear(false);
       setClearFeedback(null);
+      setKeysFeedback(null);
       return undefined;
     }
+    fetchApiKeyStatus().then((st) => {
+      if (st) {
+        setKeyStatus(st);
+        setProviderDraft(st.defaultProvider || 'groq');
+      }
+    });
     const onKeyDown = (e) => {
       if (e.key === 'Escape') onClose();
     };
@@ -169,6 +191,27 @@ export default function SettingsDrawer({
       setAppsFeedback({ type: 'ok', text: `Removed "${displayName}" from allowlist.` });
     } catch (err) {
       setAppsFeedback({ type: 'error', text: err.message });
+    }
+  };
+
+  const handleSaveKeys = async () => {
+    setSavingKeys(true);
+    setKeysFeedback(null);
+    try {
+      const payload = { defaultProvider: providerDraft };
+      if (groqKeyDraft.trim()) payload.groqApiKey = groqKeyDraft.trim();
+      if (geminiKeyDraft.trim()) payload.geminiApiKey = geminiKeyDraft.trim();
+      if (spotifyClientIdDraft.trim()) payload.spotifyClientId = spotifyClientIdDraft.trim();
+      const updated = await saveApiKeys(payload);
+      setKeyStatus(updated);
+      setGroqKeyDraft('');
+      setGeminiKeyDraft('');
+      setSpotifyClientIdDraft('');
+      setKeysFeedback({ type: 'ok', text: 'API keys saved and active.' });
+    } catch (err) {
+      setKeysFeedback({ type: 'error', text: err.message });
+    } finally {
+      setSavingKeys(false);
     }
   };
 
@@ -347,6 +390,88 @@ export default function SettingsDrawer({
                   />
                 </label>
               )}
+
+              <div className="space-y-3 rounded-xl border border-[#1f293d] bg-[#111622] p-3.5">
+                <div className="text-sm font-medium">API Keys &amp; AI Provider</div>
+                <div>
+                  <label htmlFor="quixi-provider" className="block text-[11px] text-[#9aa7bd]">
+                    Default LLM Provider
+                  </label>
+                  <select
+                    id="quixi-provider"
+                    value={providerDraft}
+                    onChange={(e) => setProviderDraft(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-[#1f293d] bg-[#0b0e14] px-2.5 py-1.5 text-xs text-[#eef2f7] outline-none focus:border-blue-500"
+                  >
+                    <option value="groq">Groq</option>
+                    <option value="gemini">Gemini</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="quixi-groq-key" className="block text-[11px] text-[#9aa7bd]">
+                    Groq API Key {keyStatus.hasGroqKey ? '(Configured)' : '(Not set)'}
+                  </label>
+                  <input
+                    id="quixi-groq-key"
+                    type="password"
+                    value={groqKeyDraft}
+                    onChange={(e) => setGroqKeyDraft(e.target.value)}
+                    placeholder={keyStatus.hasGroqKey ? 'Configured — paste to replace' : 'gsk_...'}
+                    className="mt-1 w-full rounded-lg border border-[#1f293d] bg-[#0b0e14] px-2.5 py-1.5 text-xs text-[#eef2f7] outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="quixi-gemini-key" className="block text-[11px] text-[#9aa7bd]">
+                    Gemini API Key {keyStatus.hasGeminiKey ? '(Configured)' : '(Not set)'}
+                  </label>
+                  <input
+                    id="quixi-gemini-key"
+                    type="password"
+                    value={geminiKeyDraft}
+                    onChange={(e) => setGeminiKeyDraft(e.target.value)}
+                    placeholder={keyStatus.hasGeminiKey ? 'Configured — paste to replace' : 'AIza... / AQ...'}
+                    className="mt-1 w-full rounded-lg border border-[#1f293d] bg-[#0b0e14] px-2.5 py-1.5 text-xs text-[#eef2f7] outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="quixi-spotify-id" className="block text-[11px] text-[#9aa7bd]">
+                    Spotify Client ID (PKCE) {keyStatus.hasSpotifyClientId ? '(Configured)' : '(Optional)'}
+                  </label>
+                  <input
+                    id="quixi-spotify-id"
+                    type="text"
+                    value={spotifyClientIdDraft}
+                    onChange={(e) => setSpotifyClientIdDraft(e.target.value)}
+                    placeholder={
+                      keyStatus.hasSpotifyClientId ? 'Configured — paste to replace' : 'Spotify App Client ID'
+                    }
+                    className="mt-1 w-full rounded-lg border border-[#1f293d] bg-[#0b0e14] px-2.5 py-1.5 text-xs text-[#eef2f7] outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={savingKeys}
+                    onClick={handleSaveKeys}
+                    className="cursor-pointer rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    {savingKeys ? 'Saving...' : 'Save Keys'}
+                  </button>
+                  {keysFeedback && (
+                    <span
+                      className={`text-[11px] ${
+                        keysFeedback.type === 'error' ? 'text-red-400' : 'text-emerald-400'
+                      }`}
+                    >
+                      {keysFeedback.text}
+                    </span>
+                  )}
+                </div>
+              </div>
             </>
           )}
 
@@ -460,9 +585,9 @@ export default function SettingsDrawer({
               {isElectron && (
                 <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#1f293d] bg-[#111622] px-3.5 py-3">
                   <div>
-                    <div className="text-sm font-medium">Wake word (&quot;Quixi&quot;)</div>
+                    <div className="text-sm font-medium">Wake word (&quot;Hey Quixi&quot;)</div>
                     <div className="text-xs text-[#6c7a93]">
-                      Listen in the background for &quot;Quixi&quot; or &quot;Hey Quixi&quot;
+                      Listen in the background for &quot;Hey Quixi&quot; or &quot;OK Quixi&quot;
                     </div>
                   </div>
                   <input
@@ -484,7 +609,7 @@ export default function SettingsDrawer({
                     <div className="text-xs font-semibold text-[#eef2f7]">Spotify Integration</div>
                     <div className="mt-0.5 text-[11px] text-[#6c7a93]">
                       {!spotifyStatus.configured
-                        ? 'Add SPOTIFY_CLIENT_ID & SPOTIFY_CLIENT_SECRET in backend/.env'
+                        ? 'Add your Spotify Client ID in General → API Keys'
                         : spotifyStatus.connected
                           ? 'Connected — auto-play songs & access playlists'
                           : 'Configured — click Connect to sign in with Spotify'}

@@ -12,7 +12,15 @@ const SPOTIFY_SCOPES = [
   'playlist-read-collaborative',
 ].join(' ');
 
-const pendingStates = new Set();
+const pendingStates = new Map();
+
+function toBase64Url(buffer) {
+  return buffer
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
+}
 
 export function launchSpotifyUri(uri, spawnFn = spawn) {
   return new Promise((resolve, reject) => {
@@ -45,7 +53,7 @@ export function launchSpotifyUri(uri, spawnFn = spawn) {
 }
 
 export function isSpotifyConfigured() {
-  return Boolean(config.spotifyClientId && config.spotifyClientSecret);
+  return Boolean(config.spotifyClientId);
 }
 
 function getStoredToken(dbProvider = getDb) {
@@ -94,14 +102,19 @@ export function getSpotifyStatus(dbProvider = getDb) {
 export function getSpotifyAuthorizeUrl() {
   if (!isSpotifyConfigured()) {
     const err = new Error(
-      'Spotify is not configured. Set SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET in backend/.env.'
+      'Spotify is not configured. Add your Spotify Client ID in Settings or backend/.env.'
     );
     err.code = 'SPOTIFY_NOT_CONFIGURED';
     throw err;
   }
 
   const state = crypto.randomBytes(16).toString('hex');
-  pendingStates.add(state);
+  const codeVerifier = toBase64Url(crypto.randomBytes(32));
+  const codeChallenge = toBase64Url(
+    crypto.createHash('sha256').update(codeVerifier).digest()
+  );
+
+  pendingStates.set(state, codeVerifier);
   setTimeout(() => pendingStates.delete(state), 10 * 60 * 1000).unref?.();
 
   const params = new URLSearchParams({
@@ -110,6 +123,8 @@ export function getSpotifyAuthorizeUrl() {
     scope: SPOTIFY_SCOPES,
     redirect_uri: config.spotifyRedirectUri,
     state,
+    code_challenge_method: 'S256',
+    code_challenge: codeChallenge,
     show_dialog: 'true',
   });
 
@@ -117,17 +132,15 @@ export function getSpotifyAuthorizeUrl() {
 }
 
 async function exchangeToken(bodyParams, fetchFn = fetch) {
-  const basicAuth = Buffer.from(
-    `${config.spotifyClientId}:${config.spotifyClientSecret}`
-  ).toString('base64');
-
   const res = await fetchFn('https://accounts.spotify.com/api/token', {
     method: 'POST',
     headers: {
-      Authorization: `Basic ${basicAuth}`,
       'Content-Type': 'application/x-www-form-urlencoded',
     },
-    body: new URLSearchParams(bodyParams).toString(),
+    body: new URLSearchParams({
+      client_id: config.spotifyClientId,
+      ...bodyParams,
+    }).toString(),
   });
 
   const data = await res.json().catch(() => ({}));
@@ -138,7 +151,8 @@ async function exchangeToken(bodyParams, fetchFn = fetch) {
 }
 
 export async function handleSpotifyCallback({ code, state }, { fetchFn = fetch, dbProvider = getDb } = {}) {
-  if (!state || !pendingStates.has(state)) {
+  const codeVerifier = state ? pendingStates.get(state) : null;
+  if (!codeVerifier) {
     const err = new Error('Invalid or expired Spotify OAuth state.');
     err.code = 'INVALID_OAUTH_STATE';
     throw err;
@@ -150,6 +164,7 @@ export async function handleSpotifyCallback({ code, state }, { fetchFn = fetch, 
       grant_type: 'authorization_code',
       code,
       redirect_uri: config.spotifyRedirectUri,
+      code_verifier: codeVerifier,
     },
     fetchFn
   );

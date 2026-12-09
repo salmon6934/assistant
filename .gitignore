@@ -43,9 +43,10 @@ future improvements.md
 .agents/
 skills-lock.json
 
-# User-specific Windows app shortcuts
+# User-specific Windows app shortcuts & allowlist
 tools/appshortcuts/*.lnk
 tools/appshortcuts/*.url
+backend/src/tools/apps/apps.json
 
 # Voice virtual environment & temp audio
 voice/.venv/

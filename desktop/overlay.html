@@ -43,6 +43,23 @@
       border: 1px solid rgba(56, 189, 248, 0.35);
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
       color: #eef2f7;
+      transform: translateY(-72px) scale(0.96);
+      opacity: 0;
+      transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease, border-color 180ms ease;
+      will-change: transform, opacity;
+    }
+
+    .pill.visible {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pill {
+        transition: none;
+        transform: none;
+        opacity: 1;
+      }
     }
 
     .pill[data-phase='thinking'] {
@@ -172,8 +189,8 @@
     const subEl = document.getElementById('sub');
     const bars = Array.from(document.querySelectorAll('.bar'));
 
-    const WAKE_WORD_RE = /\b(?:hey\s+)?(?:quixi|quixy|quixey|quickie|quicksy|quick\s*see|quixie|kwiksy|kicksy)\b[,:\s]*|\bhey\s+(?:galaxy|pixie|dixie)\b[,:\s]*/i;
-    const SPEECH_RMS_THRESHOLD = 0.012;
+    const WAKE_WORD_RE = /\b(?:hey|hi|ok|okay|o\.?k\.?)[,\s]+(?:quixi|quixy|quixey|quickie|quicksy|quick\s*see|quick\s*c|quick\s*say|quixie|kwiksy|kicksy|creeksy|galaxy|pixie|dixie|dixy|fixie|fixes|fix\s*it)\b[,:\s]*/i;
+    const SPEECH_RMS_THRESHOLD = 0.018;
     const THINKING_PHRASES = [
       'Thinking...',
       'Pondering...',
@@ -214,6 +231,11 @@
 
     function applyState(state = {}) {
       const phase = state.phase || 'listening';
+      if (phase === 'idle') {
+        pill.classList.remove('visible');
+        return;
+      }
+
       pill.setAttribute('data-phase', phase);
       if (phase === 'listening') {
         titleEl.textContent = state.title || 'Quixi is listening...';
@@ -234,6 +256,10 @@
         const factor = [0.6, 1, 0.85, 0.55][idx % 4];
         bar.style.height = Math.round(5 + level * 13 * factor) + 'px';
       });
+
+      if (!pill.classList.contains('visible')) {
+        requestAnimationFrame(() => pill.classList.add('visible'));
+      }
     }
 
     function computeRms(analyser, buf) {
@@ -262,14 +288,37 @@
         level: 0.6,
       });
       try {
+        const voiceName = settings.voiceName || '';
+        const pitch = Number(settings.speechPitch ?? 1.0);
+        const rate = Number(settings.speechRate ?? 1);
+        const volume = Number(settings.speechVolume ?? 100);
+        const webVoices = window.speechSynthesis ? window.speechSynthesis.getVoices() || [] : [];
+        const matchedWeb = voiceName ? webVoices.find((v) => v.name === voiceName) : null;
+
+        if (matchedWeb || Math.abs(pitch - 1.0) > 0.05) {
+          const mappedRate =
+            rate >= 0 ? Number((1 + (rate / 10) * 1.0).toFixed(2)) : Number((1 + (rate / 10) * 0.5).toFixed(2));
+          await new Promise((resolve) => {
+            const u = new SpeechSynthesisUtterance(String(text).replace(/,\s+/g, ' '));
+            if (matchedWeb) u.voice = matchedWeb;
+            u.rate = mappedRate;
+            u.pitch = Math.max(0.5, Math.min(2.0, pitch));
+            u.volume = Math.max(0, Math.min(1, volume / 100));
+            u.onend = () => resolve();
+            u.onerror = () => resolve();
+            window.speechSynthesis.speak(u);
+          });
+          return;
+        }
+
         const res = await fetch(`${backendUrl}/api/voice/tts`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             text,
-            voice: settings.voiceName || '',
-            rate: Number(settings.speechRate ?? 1),
-            volume: Number(settings.speechVolume ?? 100),
+            voice: voiceName,
+            rate,
+            volume,
           }),
         });
         if (!res.ok) return;
@@ -308,6 +357,7 @@
           },
           body: JSON.stringify({ message, conversationId, userName: settings.userName || 'Boss' }),
         });
+        if (!res.ok) return;
         const data = await res.json();
         if (data?.conversationId) {
           conversationId = data.conversationId;
@@ -350,13 +400,16 @@
         source.connect(analyser);
         const buf = new Uint8Array(analyser.fftSize);
 
-        const blob = await new Promise((resolve) => {
+        const { blob, heardSpeech } = await new Promise((resolve) => {
           const startedAt = Date.now();
           let lastSpeechAt = startedAt;
-          let heardSpeech = false;
+          let heard = false;
 
           recorder.onstop = () => {
-            resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
+            resolve({
+              blob: new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }),
+              heardSpeech: heard,
+            });
           };
 
           recorder.start(250);
@@ -373,12 +426,12 @@
 
             const now = Date.now();
             if (rms >= SPEECH_RMS_THRESHOLD) {
-              heardSpeech = true;
+              heard = true;
               lastSpeechAt = now;
             }
             const silenceElapsed = now - lastSpeechAt;
             const totalElapsed = now - startedAt;
-            if ((heardSpeech && silenceElapsed >= 2000) || (!heardSpeech && totalElapsed >= 4000) || totalElapsed >= 12000) {
+            if ((heard && silenceElapsed >= 2000) || (!heard && totalElapsed >= 4000) || totalElapsed >= 12000) {
               recorder.stop();
             }
           }, 100);
@@ -390,7 +443,7 @@
         stream = null;
         ctx = null;
 
-        if (blob.size < 1000) return;
+        if (!heardSpeech || blob.size < 1000) return;
 
         await desktop?.setOverlayState({
           phase: 'thinking',
@@ -408,6 +461,7 @@
           },
           body: blob,
         });
+        if (!res.ok) return;
         const data = await res.json();
         if (data?.conversationId) {
           conversationId = data.conversationId;
@@ -472,9 +526,11 @@
         let capturing = false;
         let captureStartMs = 0;
         let lastSpeechMs = 0;
+        let speechFrames = 0;
 
         wakeTimer = setInterval(() => {
           if (busy || mainRecording || wakeChecking || settings.privacyMode || !settings.wakeWordEnabled) {
+            speechFrames = 0;
             if (capturing && wakeRecorder?.state === 'recording') {
               try {
                 wakeRecorder.stop();
@@ -488,6 +544,13 @@
 
           if (!capturing) {
             if (rms >= SPEECH_RMS_THRESHOLD) {
+              speechFrames += 1;
+            } else {
+              speechFrames = 0;
+            }
+
+            if (speechFrames >= 2) {
+              speechFrames = 0;
               capturing = true;
               captureStartMs = now;
               lastSpeechMs = now;
@@ -515,7 +578,8 @@
                     desktop?.logWake?.(`transcribe_http_${res.status}`);
                     return;
                   }
-                  const data = await res.json();
+                  if (!res.ok) return;
+        const data = await res.json();
                   const text = (data?.text || '').trim();
                   desktop?.logWake?.(`transcribed="${text}"`);
                   const match = WAKE_WORD_RE.exec(text);

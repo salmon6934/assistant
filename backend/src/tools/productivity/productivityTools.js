@@ -24,6 +24,7 @@ export function createProductivityTools(service = productivityService) {
         },
         tags: {
           type: 'array',
+          items: { type: 'string' },
           description: 'Optional list of short tag strings.',
         },
       },

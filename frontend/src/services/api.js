@@ -248,6 +248,27 @@ export async function disconnectSpotifyApi() {
   return res.json();
 }
 
+export async function fetchApiKeyStatus() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/settings/keys`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function saveApiKeys(payload) {
+  const res = await fetch(`${API_BASE_URL}/api/settings/keys`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error?.message || 'Failed to save API keys.');
+  return data;
+}
+
 export async function synthesizeSpeech({ text, voice, rate, volume, signal }) {
   const response = await fetch(`${API_BASE_URL}/api/voice/tts`, {
     method: 'POST',

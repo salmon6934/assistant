@@ -26,7 +26,14 @@ try {
     $synth.Rate = [Math]::Max(-10, [Math]::Min(10, $Rate))
     $synth.Volume = [Math]::Max(0, [Math]::Min(100, $Volume))
     $synth.SetOutputToWaveFile($OutWav)
-    $synth.Speak($text)
+    try {
+        $escaped = [System.Security.SecurityElement]::Escape($text)
+        $withShortCommas = $escaped -replace ',\s+', ' <break time="150ms"/> '
+        $ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'>$withShortCommas</speak>"
+        $synth.SpeakSsml($ssml)
+    } catch {
+        $synth.Speak($text)
+    }
     $synth.SetOutputToNull()
 } finally {
     $synth.Dispose()

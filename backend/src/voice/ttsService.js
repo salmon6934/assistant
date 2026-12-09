@@ -12,6 +12,21 @@ const REPO_ROOT = path.resolve(__dirname, '../../..');
 const VOICE_DIR = path.join(REPO_ROOT, 'voice');
 const VOICE_TMP_DIR = path.join(VOICE_DIR, 'tmp');
 const TTS_SCRIPT = path.join(VOICE_DIR, 'tts_speak.ps1');
+const EDGE_TTS_SCRIPT = path.join(VOICE_DIR, 'tts_edge.py');
+const PYTHON_EXE = path.join(VOICE_DIR, '.venv', 'Scripts', 'python.exe');
+const DEFAULT_EDGE_VOICE = 'en-US-AvaMultilingualNeural';
+
+const EDGE_NEURAL_VOICES = [
+  { name: 'en-US-AvaMultilingualNeural', culture: 'en-US · Neural', gender: 'Female', enabled: true },
+  { name: 'en-US-AriaNeural', culture: 'en-US · Neural', gender: 'Female', enabled: true },
+  { name: 'en-US-JennyNeural', culture: 'en-US · Neural', gender: 'Female', enabled: true },
+  { name: 'en-US-AndrewMultilingualNeural', culture: 'en-US · Neural', gender: 'Male', enabled: true },
+  { name: 'en-US-GuyNeural', culture: 'en-US · Neural', gender: 'Male', enabled: true },
+  { name: 'en-GB-SoniaNeural', culture: 'en-GB · Neural', gender: 'Female', enabled: true },
+  { name: 'en-IN-NeerjaNeural', culture: 'en-IN · Neural', gender: 'Female', enabled: true },
+  { name: 'en-IN-PrabhatNeural', culture: 'en-IN · Neural', gender: 'Male', enabled: true },
+];
+const EDGE_VOICE_SET = new Set(EDGE_NEURAL_VOICES.map((v) => v.name));
 
 const MAX_TTS_CHARS = 4000;
 const TTS_TIMEOUT_MS = 45_000;
@@ -79,11 +94,11 @@ export async function listInstalledVoices() {
     );
 
     const trimmed = stdout.trim();
-    if (!trimmed) return [];
-    const parsed = JSON.parse(trimmed);
-    return Array.isArray(parsed) ? parsed : [parsed];
+    const parsed = trimmed ? JSON.parse(trimmed) : [];
+    const sapiVoices = Array.isArray(parsed) ? parsed : [parsed];
+    return [...EDGE_NEURAL_VOICES, ...sapiVoices];
   } catch {
-    return [];
+    return [...EDGE_NEURAL_VOICES];
   }
 }
 
@@ -110,6 +125,7 @@ export async function synthesizeSpeechToWav({
 
   const id = crypto.randomUUID();
   const txtPath = path.join(VOICE_TMP_DIR, `${id}.txt`);
+  const mp3Path = path.join(VOICE_TMP_DIR, `${id}.mp3`);
   const wavPath = path.join(VOICE_TMP_DIR, `${id}.wav`);
   const start = Date.now();
 
@@ -122,6 +138,49 @@ export async function synthesizeSpeechToWav({
     const safeVolume = Number.isFinite(Number(volume))
       ? Math.max(0, Math.min(100, Math.round(Number(volume))))
       : 100;
+
+    const requestedVoice = String(voice || '').trim();
+    const shouldTryEdge =
+      fs.existsSync(PYTHON_EXE) &&
+      fs.existsSync(EDGE_TTS_SCRIPT) &&
+      (!requestedVoice || EDGE_VOICE_SET.has(requestedVoice) || requestedVoice.endsWith('Neural'));
+
+    if (shouldTryEdge) {
+      try {
+        const edgeVoice = requestedVoice || DEFAULT_EDGE_VOICE;
+        await execFileAsync(
+          PYTHON_EXE,
+          [
+            EDGE_TTS_SCRIPT,
+            '--text-file',
+            txtPath,
+            '--out-file',
+            mp3Path,
+            '--voice',
+            edgeVoice,
+            '--rate',
+            String(safeRate),
+            '--volume',
+            String(safeVolume),
+          ],
+          { cwd: VOICE_DIR, windowsHide: true, timeout: 15_000 }
+        );
+
+        const audioBuffer = fs.readFileSync(mp3Path);
+        if (audioBuffer.length > 0) {
+          return {
+            audioBuffer,
+            mimeType: 'audio/mpeg',
+            engine: 'edge-tts',
+            voice: edgeVoice,
+            charCount: boundedText.length,
+            latencyMs: Date.now() - start,
+          };
+        }
+      } catch {
+        // Fall back to offline Windows Speech synthesis if Edge TTS is unreachable
+      }
+    }
 
     await execFileAsync(
       'powershell',
@@ -136,7 +195,7 @@ export async function synthesizeSpeechToWav({
         '-OutWav',
         wavPath,
         '-Voice',
-        String(voice || ''),
+        requestedVoice,
         '-Rate',
         String(safeRate),
         '-Volume',
@@ -149,6 +208,7 @@ export async function synthesizeSpeechToWav({
     return {
       audioBuffer,
       mimeType: 'audio/wav',
+      engine: 'windows-speech',
       charCount: boundedText.length,
       latencyMs: Date.now() - start,
     };
@@ -159,6 +219,7 @@ export async function synthesizeSpeechToWav({
     throw wrapped;
   } finally {
     fs.rmSync(txtPath, { force: true });
+    fs.rmSync(mp3Path, { force: true });
     fs.rmSync(wavPath, { force: true });
   }
 }

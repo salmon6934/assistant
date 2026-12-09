@@ -295,8 +295,18 @@ async function sendMediaVirtualKey(vkCode, count = 1, execFileFn = execFileAsync
   );
 }
 
+function buildVolumeScript(bodyLines) {
+  return [
+    "$cs = @'",
+    VOLUME_COM_CS.trim(),
+    "'@",
+    'Add-Type -TypeDefinition $cs',
+    ...bodyLines,
+  ].join('\n');
+}
+
 async function setSystemMute(muted, execFileFn = execFileAsync) {
-  const script = `${VOLUME_COM_CS}\n[SystemVolumeControl]::SetMute($${muted ? 'true' : 'false'})`;
+  const script = buildVolumeScript([`[SystemVolumeControl]::SetMute($${muted ? 'true' : 'false'})`]);
   const encoded = Buffer.from(script, 'utf16le').toString('base64');
   await execFileFn(
     POWERSHELL_EXE,
@@ -308,7 +318,10 @@ async function setSystemMute(muted, execFileFn = execFileAsync) {
 async function setSystemVolumeScalar(scalar, execFileFn = execFileAsync) {
   const clamped = Math.max(0, Math.min(1, Number(scalar)));
   const muteLine = clamped === 0 ? '[SystemVolumeControl]::SetMute($true)' : '[SystemVolumeControl]::SetMute($false)';
-  const script = `${VOLUME_COM_CS}\n[SystemVolumeControl]::SetVolume([float]${clamped.toFixed(2)})\n${muteLine}`;
+  const script = buildVolumeScript([
+    `[SystemVolumeControl]::SetVolume([float]${clamped.toFixed(2)})`,
+    muteLine,
+  ]);
   const encoded = Buffer.from(script, 'utf16le').toString('base64');
   await execFileFn(
     POWERSHELL_EXE,
@@ -319,16 +332,15 @@ async function setSystemVolumeScalar(scalar, execFileFn = execFileAsync) {
 
 async function adjustSystemVolumeByDelta(deltaScalar, execFileFn = execFileAsync) {
   const unmuteLine = deltaScalar > 0 ? '[SystemVolumeControl]::SetMute($false)' : '';
-  const script = [
-    VOLUME_COM_CS,
-    '$cur = [SystemVolumeControl]::GetVolume()',
-    `$next = [Math]::Max(0.0, [Math]::Min(1.0, $cur + (${Number(deltaScalar).toFixed(2)})))`,
-    '[SystemVolumeControl]::SetVolume([float]$next)',
-    unmuteLine,
-    'Write-Output ([Math]::Round($next * 10, 1))',
-  ]
-    .filter(Boolean)
-    .join('\n');
+  const script = buildVolumeScript(
+    [
+      '$cur = [SystemVolumeControl]::GetVolume()',
+      `$next = [Math]::Max(0.0, [Math]::Min(1.0, $cur + (${Number(deltaScalar).toFixed(2)})))`,
+      '[SystemVolumeControl]::SetVolume([float]$next)',
+      unmuteLine,
+      'Write-Output ([Math]::Round($next * 10, 1))',
+    ].filter(Boolean)
+  );
   const encoded = Buffer.from(script, 'utf16le').toString('base64');
   const res = await execFileFn(
     POWERSHELL_EXE,

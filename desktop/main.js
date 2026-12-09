@@ -13,8 +13,10 @@ const { app, BrowserWindow, Menu, Tray, dialog, globalShortcut, ipcMain, nativeI
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
-const FRONTEND_DIST_HTML = path.join(REPO_ROOT, 'frontend', 'dist', 'index.html');
-const BACKEND_ENTRY = path.join(REPO_ROOT, 'backend', 'src', 'server.js');
+const RESOURCES_ROOT = app.isPackaged ? process.resourcesPath : REPO_ROOT;
+const FRONTEND_DIST_HTML = path.join(RESOURCES_ROOT, 'frontend', 'dist', 'index.html');
+const BACKEND_ROOT = path.join(RESOURCES_ROOT, 'backend');
+const BACKEND_ENTRY = path.join(BACKEND_ROOT, 'src', 'server.js');
 
 const DEV_SERVER_URL = process.env.ELECTRON_RENDERER_URL || 'http://localhost:5173';
 const BACKEND_URL = process.env.ASSISTANT_BACKEND_URL || 'http://localhost:3001';
@@ -66,6 +68,7 @@ let didSpeakGoodbye = false;
 let settingsStore = null;
 let registeredShortcut = null;
 let privacyBannerTimer = null;
+let overlayHideTimer = null;
 let activeConversationId = crypto.randomUUID();
 
 function crc32(buffer) {
@@ -166,9 +169,21 @@ async function ensureBackendRunning() {
     return;
   }
 
+  const userDataDir = app.getPath('userData');
+  const packagedEnv = app.isPackaged
+    ? {
+        DATABASE_PATH: path.join(userDataDir, 'assistant.db'),
+        APP_ALLOWLIST_PATH: path.join(userDataDir, 'apps.json'),
+      }
+    : {};
+
   backendProcess = spawn(process.execPath, [BACKEND_ENTRY], {
-    cwd: path.join(REPO_ROOT, 'backend'),
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    cwd: BACKEND_ROOT,
+    env: {
+      ...process.env,
+      ...packagedEnv,
+      ELECTRON_RUN_AS_NODE: '1',
+    },
     stdio: 'ignore',
     windowsHide: true,
   });
@@ -196,6 +211,9 @@ async function playVoicePhrase(text, voiceOpts = {}) {
     backendUrl: BACKEND_URL,
     voice: voiceOpts.voice ?? settings.voiceName ?? '',
     rate: Number.isFinite(Number(voiceOpts.rate)) ? Number(voiceOpts.rate) : (settings.speechRate ?? 1),
+    pitch: Number.isFinite(Number(voiceOpts.pitch))
+      ? Number(voiceOpts.pitch)
+      : (settings.speechPitch ?? 1.0),
     volume: Number.isFinite(Number(voiceOpts.volume))
       ? Number(voiceOpts.volume)
       : (settings.speechVolume ?? 100),
@@ -203,8 +221,40 @@ async function playVoicePhrase(text, voiceOpts = {}) {
 
   try {
     return await targetWin.webContents.executeJavaScript(`(async () => {
-      const { text, backendUrl, voice, rate, volume } = ${payload};
+      const { text, backendUrl, voice, rate, pitch, volume } = ${payload};
+      const mapRate = (r) => {
+        const c = Math.max(-10, Math.min(10, Number(r) || 0));
+        return c >= 0 ? Number((1 + (c / 10) * 1.0).toFixed(2)) : Number((1 + (c / 10) * 0.5).toFixed(2));
+      };
+
+      const getWebVoices = () => new Promise((resolve) => {
+        if (!window.speechSynthesis) return resolve([]);
+        const existing = window.speechSynthesis.getVoices() || [];
+        if (existing.length > 0) return resolve(existing);
+        const timer = setTimeout(() => resolve(window.speechSynthesis.getVoices() || []), 350);
+        window.speechSynthesis.onvoiceschanged = () => {
+          clearTimeout(timer);
+          resolve(window.speechSynthesis.getVoices() || []);
+        };
+      });
+
       try {
+        const webVoices = await getWebVoices();
+        const matchedWeb = voice ? webVoices.find((v) => v.name === voice) : null;
+        if (matchedWeb || Math.abs((pitch ?? 1) - 1.0) > 0.05) {
+          await new Promise((resolve) => {
+            const u = new SpeechSynthesisUtterance(text.replace(/,\\s+/g, ' '));
+            if (matchedWeb) u.voice = matchedWeb;
+            u.rate = mapRate(rate);
+            u.pitch = Math.max(0.5, Math.min(2.0, Number(pitch ?? 1.0)));
+            u.volume = Math.max(0, Math.min(1, Number(volume ?? 100) / 100));
+            u.onend = () => resolve();
+            u.onerror = () => resolve();
+            window.speechSynthesis.speak(u);
+          });
+          return true;
+        }
+
         const res = await fetch(backendUrl + '/api/voice/tts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -273,11 +323,21 @@ async function setOverlayState(state = { phase: 'idle' }) {
     clearTimeout(privacyBannerTimer);
     privacyBannerTimer = null;
   }
+  if (overlayHideTimer) {
+    clearTimeout(overlayHideTimer);
+    overlayHideTimer = null;
+  }
 
   const phase = state?.phase || 'idle';
   if (phase === 'idle') {
     if (overlayWindow && !overlayWindow.isDestroyed() && overlayWindow.isVisible()) {
-      overlayWindow.hide();
+      overlayWindow.webContents.send('desktop:overlay-state', { phase: 'idle' });
+      overlayHideTimer = setTimeout(() => {
+        overlayHideTimer = null;
+        if (overlayWindow && !overlayWindow.isDestroyed() && overlayWindow.isVisible()) {
+          overlayWindow.hide();
+        }
+      }, 240);
     }
     return;
   }
@@ -386,7 +446,7 @@ function rebuildTrayMenu() {
   const tooltip = settings.privacyMode
     ? 'Quixi — Privacy Mode (Mic Muted)'
     : settings.wakeWordEnabled
-      ? 'Quixi — Listening for "Quixi"'
+      ? 'Quixi — Listening for "Hey Quixi"'
       : 'Quixi';
   tray.setToolTip(tooltip);
 
@@ -412,7 +472,7 @@ function rebuildTrayMenu() {
       click: (item) => updateAndBroadcastSettings({ privacyMode: item.checked }),
     },
     {
-      label: 'Wake Word ("Quixi")',
+      label: 'Wake Word ("Hey Quixi")',
       type: 'checkbox',
       checked: settings.wakeWordEnabled,
       click: (item) => updateAndBroadcastSettings({ wakeWordEnabled: item.checked }),
