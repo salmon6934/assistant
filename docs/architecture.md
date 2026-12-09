@@ -47,8 +47,13 @@ Quixi is split into three cooperating layers: an **Electron desktop shell**, a *
     - v3: `oauth_tokens` (Spotify PKCE tokens)
     - v4: `app_settings` (runtime API keys & default provider)
 - **LLM Gateway (`llm/gateway.js`, `llm/failover.js`, `llm/providers/`)**:
-  - Supports **Groq** (`openai/gpt-oss-120b`) and **Google Gemini** (`gemini-3.5-flash-lite`) with normalized tool-calling, retries, cooldowns, and automatic mid-turn failover.
-  - `gemini.js` normalizes `ARRAY` schemas (`items` fallback) and serializes cross-provider tool calls (without `thoughtSignature`) as text context so mid-turn Groq → Gemini failover succeeds.
+  - Supports **Groq** (`openai/gpt-oss-120b`), **FreeModel** (`deepseek-v4.1-flash-1017` via `https://freemodel.in/v1`), and **Google Gemini** (`gemini-3.5-flash-lite`) in default failover order **`groq` > `freemodel` > `gemini`**, with normalized tool-calling, retries, cooldowns, and automatic mid-turn failover.
+  - `gemini.js` normalizes `ARRAY` schemas (`items` fallback) and serializes cross-provider tool calls (without `thoughtSignature`) as text context so mid-turn failover succeeds.
+- **Assistant Runner (`assistant/agentRunner.js`, `assistant/conversationManager.js`)**:
+  - **Dynamic tool filtering (`selectToolsForMessages`)**: Attaches only intent-matched tool schemas per turn (`0` tools for pure Q&A) instead of all 24 definitions (`14,674` chars).
+  - **Fast-path action replies (`tryBuildFastToolReply`)**: Skips the second LLM round-trip for single-step deterministic actions (`open_application`, `open_website`, `media_control`, `play_youtube_video`, `play_spotify_song`, `play_spotify_playlist`).
+  - **Context trimming**: Defaults to `MAX_CONVERSATION_MESSAGES=6` and `MAX_CONTEXT_CHARS=3000`.
+  - **Follow-up detection (`extractResponseStatus`)**: Parses and strips `[[STATUS:FOLLOWUP]]` / `[[STATUS:ANSWERED]]` tags so clients know when to auto-listen for a reply.
 
 ---
 

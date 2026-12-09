@@ -69,6 +69,8 @@ router.post('/', validateChatRequest, async (req, res, next) => {
     res.json({
       conversationId: activeConversationId,
       reply: result.content,
+      expectsFollowUp: Boolean(result.expectsFollowUp),
+      responseStatus: result.responseStatus || 'answered',
       provider: result.provider,
       model: result.model,
       usage: result.usage,

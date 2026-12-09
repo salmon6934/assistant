@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import ffmpegPath from 'ffmpeg-static';
 import { listAllowedApps } from '../tools/apps/allowlist.js';
+import { runVoiceWorkerOp } from './pythonWorker.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -68,18 +69,32 @@ export async function transcribeAudioFile(filePath, { model = process.env.WHISPE
   try {
     await convertToWhisperWav(filePath, wavPath);
     const initialPrompt = buildInitialPrompt();
-    const { stdout } = await execFileAsync(
-      PYTHON_EXE,
-      [STT_SCRIPT, wavPath, '--model', model, '--prompt', initialPrompt],
-      {
-        cwd: VOICE_DIR,
-        windowsHide: true,
-        timeout: TRANSCRIBE_TIMEOUT_MS,
-        maxBuffer: 2 * 1024 * 1024,
-      }
-    );
 
-    const parsed = JSON.parse(stdout.trim() || '{}');
+    let parsed;
+    try {
+      parsed = await runVoiceWorkerOp(
+        {
+          op: 'stt',
+          wav_path: wavPath,
+          model,
+          prompt: initialPrompt,
+        },
+        { timeoutMs: TRANSCRIBE_TIMEOUT_MS }
+      );
+    } catch {
+      const { stdout } = await execFileAsync(
+        PYTHON_EXE,
+        [STT_SCRIPT, wavPath, '--model', model, '--prompt', initialPrompt],
+        {
+          cwd: VOICE_DIR,
+          windowsHide: true,
+          timeout: TRANSCRIBE_TIMEOUT_MS,
+          maxBuffer: 2 * 1024 * 1024,
+        }
+      );
+      parsed = JSON.parse(stdout.trim() || '{}');
+    }
+
     return {
       text: parsed.text || '',
       language: parsed.language || 'en',

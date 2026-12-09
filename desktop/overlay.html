@@ -189,7 +189,8 @@
     const subEl = document.getElementById('sub');
     const bars = Array.from(document.querySelectorAll('.bar'));
 
-    const WAKE_WORD_RE = /\b(?:hey|hi|ok|okay|o\.?k\.?)[,\s]+(?:quixi|quixy|quixey|quickie|quicksy|quick\s*see|quick\s*c|quick\s*say|quixie|kwiksy|kicksy|creeksy|galaxy|pixie|dixie|dixy|fixie|fixes|fix\s*it)\b[,:\s]*/i;
+    const WAKE_WORD_RE = /\b(?:(?:hey|hi|ok|okay|o\.?k\.?|and)[,\s]+)?(?:quixi|quixy|quixey|quickie|quicksy|quick\s*see|quick\s*c|quick\s*say|quixie|kwiksy|kicksy|creeksy|pixie|dixie|dixy|fixie)\b[,:\s]*/i;
+    const CANCEL_PHRASE_RE = /^(?:no+|nope|nothing|do nothing|false alarm|never\s*mind|cancel|stop|ignore|ignore that|sorry|my bad|not you|dismiss|go back to sleep|shut up)[.!?,\s]*$/i;
     const SPEECH_RMS_THRESHOLD = 0.018;
     const THINKING_PHRASES = [
       'Thinking...',
@@ -293,9 +294,10 @@
         const rate = Number(settings.speechRate ?? 1);
         const volume = Number(settings.speechVolume ?? 100);
         const webVoices = window.speechSynthesis ? window.speechSynthesis.getVoices() || [] : [];
-        const matchedWeb = voiceName ? webVoices.find((v) => v.name === voiceName) : null;
+        const isEdgeOrDefault = !voiceName || voiceName.endsWith('Neural');
+        const matchedWeb = !isEdgeOrDefault && voiceName ? webVoices.find((v) => v.name === voiceName) : null;
 
-        if (matchedWeb || Math.abs(pitch - 1.0) > 0.05) {
+        if (matchedWeb) {
           const mappedRate =
             rate >= 0 ? Number((1 + (rate / 10) * 1.0).toFixed(2)) : Number((1 + (rate / 10) * 0.5).toFixed(2));
           await new Promise((resolve) => {
@@ -311,6 +313,23 @@
           return;
         }
 
+        if (text.length <= 1500) {
+          const params = new URLSearchParams({
+            text,
+            voice: voiceName,
+            rate: String(rate),
+            volume: String(volume),
+          });
+          const audio = new Audio(`${backendUrl}/api/voice/tts?${params.toString()}`);
+          await new Promise((resolve) => {
+            const done = () => resolve();
+            audio.addEventListener('ended', done, { once: true });
+            audio.addEventListener('error', done, { once: true });
+            audio.play().catch(done);
+          });
+          return;
+        }
+
         const res = await fetch(`${backendUrl}/api/voice/tts`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -319,6 +338,7 @@
             voice: voiceName,
             rate,
             volume,
+            userName: settings.userName || 'Boss',
           }),
         });
         if (!res.ok) return;
@@ -339,9 +359,12 @@
       }
     }
 
+    const MAX_FOLLOWUP_DEPTH = 5;
+
     async function runTextCommand(message) {
-      if (busy || !message.trim()) return;
+      if (busy || !message.trim() || CANCEL_PHRASE_RE.test(message.trim())) return;
       busy = true;
+      let shouldFollowUp = false;
       try {
         await desktop?.setOverlayState({
           phase: 'thinking',
@@ -359,6 +382,7 @@
         });
         if (!res.ok) return;
         const data = await res.json();
+        if (data?.cancelled) return;
         if (data?.conversationId) {
           conversationId = data.conversationId;
           await desktop?.notifyConversationUpdated(conversationId);
@@ -366,22 +390,36 @@
         if (data?.reply && settings.spokenResponsesEnabled && settings.autoSpeechPlayback) {
           await playTts(data.reply);
         }
+        shouldFollowUp = Boolean(data?.expectsFollowUp) && !settings.privacyMode;
       } catch {
         // Ignore transient chat errors
       } finally {
         busy = false;
-        await desktop?.setOverlayState({ phase: 'idle' });
+        if (shouldFollowUp) {
+          setTimeout(() => captureAndConverse({ isFollowUp: true, followUpDepth: 1 }), 40);
+        } else {
+          await desktop?.setOverlayState({ phase: 'idle' });
+        }
       }
     }
 
-    async function captureAndConverse() {
+    async function captureAndConverse({ isFollowUp = false, followUpDepth = 0 } = {}) {
       if (busy || settings.privacyMode) return;
       busy = true;
       let stream = null;
       let ctx = null;
       let vadTimer = null;
+      let shouldFollowUp = false;
 
       try {
+        if (isFollowUp) {
+          await desktop?.setOverlayState({
+            phase: 'listening',
+            title: 'Quixi is listening...',
+            subtitle: 'Waiting for your reply...',
+            level: 0.35,
+          });
+        }
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         const mimeType = getMimeType();
         const recorder = mimeType
@@ -420,7 +458,7 @@
             desktop?.setOverlayState({
               phase: 'listening',
               title: 'Quixi is listening...',
-              subtitle: 'Speak your command',
+              subtitle: isFollowUp ? 'Waiting for your reply...' : 'Speak your command',
               level,
             });
 
@@ -431,7 +469,7 @@
             }
             const silenceElapsed = now - lastSpeechAt;
             const totalElapsed = now - startedAt;
-            if ((heard && silenceElapsed >= 2000) || (!heard && totalElapsed >= 4000) || totalElapsed >= 12000) {
+            if ((heard && silenceElapsed >= 1000) || (!heard && totalElapsed >= 4000) || totalElapsed >= 12000) {
               recorder.stop();
             }
           }, 100);
@@ -463,6 +501,7 @@
         });
         if (!res.ok) return;
         const data = await res.json();
+        if (data?.cancelled) return;
         if (data?.conversationId) {
           conversationId = data.conversationId;
           await desktop?.notifyConversationUpdated(conversationId);
@@ -470,6 +509,10 @@
         if (data?.reply && settings.spokenResponsesEnabled && settings.autoSpeechPlayback) {
           await playTts(data.reply);
         }
+        shouldFollowUp =
+          Boolean(data?.expectsFollowUp) &&
+          !settings.privacyMode &&
+          followUpDepth < MAX_FOLLOWUP_DEPTH;
       } catch {
         // Ignore transient mic/network errors
       } finally {
@@ -477,7 +520,14 @@
         ctx?.close().catch(() => { });
         stream?.getTracks().forEach((t) => t.stop());
         busy = false;
-        await desktop?.setOverlayState({ phase: 'idle' });
+        if (shouldFollowUp) {
+          setTimeout(
+            () => captureAndConverse({ isFollowUp: true, followUpDepth: followUpDepth + 1 }),
+            40
+          );
+        } else {
+          await desktop?.setOverlayState({ phase: 'idle' });
+        }
       }
     }
 
@@ -526,11 +576,9 @@
         let capturing = false;
         let captureStartMs = 0;
         let lastSpeechMs = 0;
-        let speechFrames = 0;
 
         wakeTimer = setInterval(() => {
           if (busy || mainRecording || wakeChecking || settings.privacyMode || !settings.wakeWordEnabled) {
-            speechFrames = 0;
             if (capturing && wakeRecorder?.state === 'recording') {
               try {
                 wakeRecorder.stop();
@@ -544,13 +592,6 @@
 
           if (!capturing) {
             if (rms >= SPEECH_RMS_THRESHOLD) {
-              speechFrames += 1;
-            } else {
-              speechFrames = 0;
-            }
-
-            if (speechFrames >= 2) {
-              speechFrames = 0;
               capturing = true;
               captureStartMs = now;
               lastSpeechMs = now;
@@ -562,10 +603,11 @@
                 if (e.data && e.data.size > 0) chunks.push(e.data);
               };
               wakeRecorder.onstop = async () => {
+                const speechDurationMs = lastSpeechMs - captureStartMs;
                 const blob = new Blob(chunks, { type: wakeRecorder?.mimeType || 'audio/webm' });
                 chunks = [];
                 capturing = false;
-                if (busy || mainRecording || settings.privacyMode || blob.size < 1000) return;
+                if (busy || mainRecording || settings.privacyMode || speechDurationMs < 150 || blob.size < 1000) return;
 
                 wakeChecking = true;
                 try {

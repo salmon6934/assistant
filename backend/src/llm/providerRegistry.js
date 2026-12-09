@@ -1,10 +1,12 @@
 import { config } from '../config/env.js';
 import { ProviderError } from './baseProvider.js';
 import { groqProvider } from './providers/groq.js';
+import { freemodelProvider } from './providers/freemodel.js';
 import { geminiProvider } from './providers/gemini.js';
 
 const providers = new Map([
   ['groq', groqProvider],
+  ['freemodel', freemodelProvider],
   ['gemini', geminiProvider],
 ]);
 

@@ -19,8 +19,11 @@ export const config = {
   groqModel: (process.env.GROQ_MODEL || 'openai/gpt-oss-120b').trim(),
   geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
   geminiModel: (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
-  maxConversationMessages: Number(process.env.MAX_CONVERSATION_MESSAGES) || 20,
-  maxContextChars: Number(process.env.MAX_CONTEXT_CHARS) || 12000,
+  freemodelApiKey: (process.env.FREEMODEL_API_KEY || '').trim(),
+  freemodelModel: (process.env.FREEMODEL_MODEL || 'deepseek-v4.1-flash-1017').trim(),
+  freemodelBaseUrl: (process.env.FREEMODEL_BASE_URL || 'https://freemodel.in/v1').trim(),
+  maxConversationMessages: Number(process.env.MAX_CONVERSATION_MESSAGES) || 6,
+  maxContextChars: Number(process.env.MAX_CONTEXT_CHARS) || 3000,
   databasePath: (
     process.env.DATABASE_PATH || path.resolve(repoRoot, 'database', 'assistant.db')
   ).trim(),

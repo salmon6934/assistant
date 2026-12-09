@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { transcribeAudio } from '../services/api.js';
 
-const WAKE_WORD_RE = /\b(?:hey|hi|ok|okay|o\.?k\.?)[,\s]+(?:quixi|quixy|quixey|quickie|quicksy|quick\s*see|quick\s*c|quick\s*say|quixie|kwiksy|kicksy|creeksy|galaxy|pixie|dixie|dixy|fixie|fixes|fix\s*it)\b[,:\s]*/i;
+const WAKE_WORD_RE = /\b(?:(?:hey|hi|ok|okay|o\.?k\.?|and)[,\s]+)?(?:quixi|quixy|quixey|quickie|quicksy|quick\s*see|quick\s*c|quick\s*say|quixie|kwiksy|kicksy|creeksy|pixie|dixie|dixy|fixie)\b[,:\s]*/i;
 const SPEECH_RMS_THRESHOLD = 0.018;
 const POLL_INTERVAL_MS = 100;
 const SILENCE_END_MS = 700;

@@ -60,6 +60,9 @@ export default function App() {
       const controller = new AbortController();
       requestAbortRef.current = controller;
 
+      let shouldFollowUp = false;
+      let replyToSpeak = '';
+
       try {
         const data = await converseVoice(audioBlob, {
           conversationId,
@@ -94,7 +97,8 @@ export default function App() {
         if (data.latency) {
           setLastVoiceLatency(data.latency);
         }
-        speech.speak(data.reply);
+        replyToSpeak = data.reply || '';
+        shouldFollowUp = Boolean(data.expectsFollowUp) && !settings.privacyMode;
       } catch (err) {
         if (err.name !== 'AbortError') {
           setError(err.message || 'Voice conversation failed.');
@@ -104,13 +108,22 @@ export default function App() {
         inFlightRef.current = false;
         setIsLoading(false);
       }
+
+      if (replyToSpeak) {
+        await speech.speak(replyToSpeak);
+      }
+      if (shouldFollowUp) {
+        voiceRef.current?.startRecording();
+      }
     },
-    [conversationId, settings.userName, speech]
+    [conversationId, settings.privacyMode, settings.userName, speech]
   );
 
   const voice = useVoiceRecorder({
     onAudioCaptured: handleVoiceAudio,
   });
+  const voiceRef = useRef(null);
+  voiceRef.current = voice;
 
   const refreshHistory = useCallback((convId) => {
     fetchConversationHistory(convId).then((history) => {
@@ -340,7 +353,7 @@ export default function App() {
         settings={settings}
         onUpdateSettings={updateSettings}
         availableVoices={speech.availableVoices}
-        onPreviewVoice={() => speech.previewVoice()}
+        onPreviewVoice={(opts) => speech.previewVoice(opts)}
         isElectron={isElectron}
         onClearHistory={handleClearAllHistory}
       />

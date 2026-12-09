@@ -9,8 +9,8 @@ It lives quietly in your system tray, wakes on **"Hey Quixi"** / **"OK Quixi"** 
 ## Key Features
 
 - **Background Tray Assistant & Floating Pill**: Starts in the system tray, wakes on **"Hey Quixi"** / **"OK Quixi"** or `Ctrl+Shift+Space`, and auto-hides the top pill when finished.
-- **Multi-Provider LLM Gateway**: Primary **Groq** with automatic **Google Gemini** failover (including mid-turn tool-call failover) and cooldown handling.
-- **Local Voice STT + Natural Neural TTS**: Local `faster-whisper` (`tiny.en` for wake word, `base.en` for commands) with bundled `ffmpeg-static`, plus `edge-tts` neural voices (`en-US-AvaMultilingualNeural`) and offline Windows Speech fallback.
+- **Multi-Provider LLM Gateway**: Primary **Groq** with automatic failover (**`groq` > `freemodel` > `gemini`**), dynamic intent-based tool filtering, fast-path action confirmations, and cooldown handling.
+- **Local Voice STT + Streaming Neural TTS**: Local `faster-whisper` (`tiny.en` for wake word, `base.en` for commands) with bundled `ffmpeg-static`, plus streaming `edge-tts` neural voices (`en-US-AvaMultilingualNeural`), voice-scoped in-memory TTS cache/prewarm, auto-listen on follow-up questions, and offline Windows Speech fallback.
 - **Controlled App Launcher**: Explicit `apps.json` allowlist managed through **Settings → Apps** (Start Menu & Steam scanner + `.exe` picker + voice aliases).
 - **Spotify, YouTube & Volume Control**:
   - Auto-play songs and personal playlists on Spotify via **OAuth PKCE** (no client secret needed).
@@ -58,6 +58,7 @@ You can configure keys **directly inside the app** (no `.env` editing required) 
 1. Open **Quixi** → click the **Settings** (gear) icon → **General** → **API Keys & AI Provider**.
 2. Add at least one LLM key:
    - **Groq API Key**: Get a free key at [console.groq.com](https://console.groq.com) (`gsk_...`).
+   - **FreeModel API Key**: Get a key at [freemodel.in](https://freemodel.in) (`fm_...`).
    - **Gemini API Key**: Get a key at [aistudio.google.com](https://aistudio.google.com).
 3. *(Optional)* **Spotify Client ID (PKCE)**:
    - Create an app at [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) with Redirect URI `http://127.0.0.1:3001/api/spotify/callback`.
@@ -67,6 +68,7 @@ You can configure keys **directly inside the app** (no `.env` editing required) 
 Copy `.env.example` to `backend/.env` and fill in:
 ```env
 GROQ_API_KEY=your_groq_key
+FREEMODEL_API_KEY=your_freemodel_key
 GEMINI_API_KEY=your_gemini_key
 DEFAULT_LLM_PROVIDER=groq
 SPOTIFY_CLIENT_ID=your_spotify_client_id

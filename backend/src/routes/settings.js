@@ -8,10 +8,12 @@ router.get('/keys', (_req, res) => {
 });
 
 router.put('/keys', (req, res) => {
-  const { groqApiKey, geminiApiKey, defaultProvider, spotifyClientId } = req.body ?? {};
+  const { groqApiKey, geminiApiKey, freemodelApiKey, defaultProvider, spotifyClientId } =
+    req.body ?? {};
   const status = updateRuntimeKeys({
     groqApiKey,
     geminiApiKey,
+    freemodelApiKey,
     defaultProvider,
     spotifyClientId,
   });

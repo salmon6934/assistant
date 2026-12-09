@@ -13,7 +13,10 @@ const { app, BrowserWindow, Menu, Tray, dialog, globalShortcut, ipcMain, nativeI
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
-const RESOURCES_ROOT = app.isPackaged ? process.resourcesPath : REPO_ROOT;
+const HAS_PACKAGED_RESOURCES =
+  app.isPackaged &&
+  fs.existsSync(path.join(process.resourcesPath, 'frontend', 'dist', 'index.html'));
+const RESOURCES_ROOT = HAS_PACKAGED_RESOURCES ? process.resourcesPath : REPO_ROOT;
 const FRONTEND_DIST_HTML = path.join(RESOURCES_ROOT, 'frontend', 'dist', 'index.html');
 const BACKEND_ROOT = path.join(RESOURCES_ROOT, 'backend');
 const BACKEND_ENTRY = path.join(BACKEND_ROOT, 'src', 'server.js');
@@ -183,7 +186,7 @@ async function ensureBackendRunning() {
   }
 
   const userDataDir = app.getPath('userData');
-  const packagedEnv = app.isPackaged
+  const packagedEnv = HAS_PACKAGED_RESOURCES
     ? {
         DATABASE_PATH: path.join(userDataDir, 'assistant.db'),
         APP_ALLOWLIST_PATH: path.join(userDataDir, 'apps.json'),
@@ -230,11 +233,12 @@ async function playVoicePhrase(text, voiceOpts = {}) {
     volume: Number.isFinite(Number(voiceOpts.volume))
       ? Number(voiceOpts.volume)
       : (settings.speechVolume ?? 100),
+    userName: settings.userName || 'Boss',
   });
 
   try {
     return await targetWin.webContents.executeJavaScript(`(async () => {
-      const { text, backendUrl, voice, rate, pitch, volume } = ${payload};
+      const { text, backendUrl, voice, rate, pitch, volume, userName } = ${payload};
       const mapRate = (r) => {
         const c = Math.max(-10, Math.min(10, Number(r) || 0));
         return c >= 0 ? Number((1 + (c / 10) * 1.0).toFixed(2)) : Number((1 + (c / 10) * 0.5).toFixed(2));
@@ -253,8 +257,9 @@ async function playVoicePhrase(text, voiceOpts = {}) {
 
       try {
         const webVoices = await getWebVoices();
-        const matchedWeb = voice ? webVoices.find((v) => v.name === voice) : null;
-        if (matchedWeb || Math.abs((pitch ?? 1) - 1.0) > 0.05) {
+        const isEdgeOrDefault = !voice || voice.endsWith('Neural');
+        const matchedWeb = !isEdgeOrDefault && voice ? webVoices.find((v) => v.name === voice) : null;
+        if (matchedWeb) {
           await new Promise((resolve) => {
             const u = new SpeechSynthesisUtterance(text.replace(/,\\s+/g, ' '));
             if (matchedWeb) u.voice = matchedWeb;
@@ -271,7 +276,7 @@ async function playVoicePhrase(text, voiceOpts = {}) {
         const res = await fetch(backendUrl + '/api/voice/tts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text, voice, rate, volume }),
+          body: JSON.stringify({ text, voice, rate, volume, userName }),
         });
         if (!res.ok) return false;
         const blob = await res.blob();
@@ -422,6 +427,23 @@ function registerConfiguredShortcut(shortcut) {
   }
 }
 
+function prewarmDesktopTtsCache(settings, { clear = false } = {}) {
+  if (!settings || settings.spokenResponsesEnabled === false) return;
+  fetch(`${BACKEND_URL}/api/voice/tts/prewarm`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      voice: settings.voiceName || '',
+      rate: Number(settings.speechRate ?? 1),
+      volume: Number(settings.speechVolume ?? 100),
+      userName: settings.userName || 'Boss',
+      clear,
+    }),
+  }).catch(() => {
+    // Ignore prewarm failures (e.g., offline)
+  });
+}
+
 function updateAndBroadcastSettings(patch) {
   if (!settingsStore) return null;
   const prev = settingsStore.read();
@@ -435,6 +457,9 @@ function updateAndBroadcastSettings(patch) {
   }
   if (next.privacyMode) {
     setOverlayState({ phase: 'idle' });
+  }
+  if (next.voiceName !== prev.voiceName) {
+    prewarmDesktopTtsCache(next, { clear: true });
   }
 
   rebuildTrayMenu();
@@ -759,6 +784,7 @@ if (!gotSingleInstanceLock) {
     const shortcutOk = registerConfiguredShortcut(initialSettings.globalShortcut);
 
     await ensureBackendRunning();
+    prewarmDesktopTtsCache(initialSettings, { clear: true });
 
     if (!START_IN_BACKGROUND || process.argv.includes('--smoke-test')) {
       if (!process.argv.includes('--simulate-wake')) {

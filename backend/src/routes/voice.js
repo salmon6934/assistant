@@ -1,13 +1,15 @@
 import crypto from 'node:crypto';
 import express, { Router } from 'express';
 import { getSttStatus, transcribeAudioBuffer } from '../voice/sttService.js';
-import { listInstalledVoices, synthesizeSpeechToWav } from '../voice/ttsService.js';
+import { listInstalledVoices, prewarmTtsCache, streamSpeechToResponse } from '../voice/ttsService.js';
 import { conversationManager } from '../assistant/conversationManager.js';
 import { memoryService } from '../memory/memoryService.js';
 import { runAssistantTurn } from '../assistant/agentRunner.js';
 
 const router = Router();
 const ALLOWED_STT_MODELS = new Set(['tiny.en', 'base.en', 'small.en']);
+const CANCEL_PHRASE_RE =
+  /^(?:no+|nope|nothing|do nothing|false alarm|never\s*mind|cancel|stop|ignore|ignore that|sorry|my bad|not you|dismiss|go back to sleep|shut up)[.!?,\s]*$/i;
 
 router.get('/status', (_req, res) => {
   res.json({
@@ -63,6 +65,22 @@ router.post(
         });
       }
 
+      if (CANCEL_PHRASE_RE.test(transcript)) {
+        return res.json({
+          cancelled: true,
+          conversationId: activeConversationId,
+          transcript,
+          reply: '',
+          toolsUsed: [],
+          latency: {
+            sttMs: sttResult.latencyMs,
+            llmMs: 0,
+            totalMs: Date.now() - totalStart,
+          },
+          timestamp: new Date().toISOString(),
+        });
+      }
+
       const llmStart = Date.now();
       const contextMessages = conversationManager.buildContextMessages(
         activeConversationId,
@@ -115,6 +133,8 @@ router.post(
         conversationId: activeConversationId,
         transcript,
         reply: assistantResult.content,
+        expectsFollowUp: Boolean(assistantResult.expectsFollowUp),
+        responseStatus: assistantResult.responseStatus || 'answered',
         provider: assistantResult.provider,
         model: assistantResult.model,
         toolsUsed: assistantResult.toolsUsed || [],
@@ -141,6 +161,40 @@ router.get('/tts/voices', async (_req, res, next) => {
   }
 });
 
+router.post('/tts/prewarm', async (req, res, next) => {
+  try {
+    const { voice, rate, volume, userName, clear = false } = req.body ?? {};
+    const stats = await prewarmTtsCache({
+      voice,
+      rate,
+      volume,
+      userName,
+      clear: Boolean(clear),
+    });
+    res.json(stats);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/tts', async (req, res, next) => {
+  try {
+    const { text, voice, rate, volume } = req.query ?? {};
+    if (typeof text !== 'string' || text.trim().length === 0) {
+      return res.status(400).json({
+        error: {
+          code: 'INVALID_TTS_TEXT',
+          message: 'Query param "text" is required and must be a non-empty string.',
+        },
+      });
+    }
+
+    return await streamSpeechToResponse({ text, voice, rate, volume }, res);
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.post('/tts', async (req, res, next) => {
   try {
     const { text, voice, rate, volume } = req.body ?? {};
@@ -153,10 +207,7 @@ router.post('/tts', async (req, res, next) => {
       });
     }
 
-    const result = await synthesizeSpeechToWav({ text, voice, rate, volume });
-    res.setHeader('Content-Type', result.mimeType);
-    res.setHeader('X-TTS-Latency-Ms', String(result.latencyMs));
-    return res.send(result.audioBuffer);
+    return await streamSpeechToResponse({ text, voice, rate, volume }, res);
   } catch (err) {
     return next(err);
   }

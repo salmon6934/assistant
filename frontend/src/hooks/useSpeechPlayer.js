@@ -70,7 +70,7 @@ export function useSpeechPlayer(settings = {}, onUpdateSettings) {
         byName.set(v.name, {
           name: v.name,
           lang: v.culture || 'en-US',
-          source: 'windows',
+          source: v.name.endsWith('Neural') ? 'edge' : 'windows',
         });
       }
       for (const wv of webVoices) {
@@ -134,7 +134,7 @@ export function useSpeechPlayer(settings = {}, onUpdateSettings) {
         reject(new Error('Web Speech synthesis is unavailable.'));
         return;
       }
-      const utterance = new SpeechSynthesisUtterance(String(text).replace(/,\s+/g, ' '));
+      const utterance = new SpeechSynthesisUtterance(text);
       const voices = window.speechSynthesis.getVoices() || [];
       if (voiceName) {
         const match = voices.find((v) => v.name === voiceName);
@@ -153,7 +153,7 @@ export function useSpeechPlayer(settings = {}, onUpdateSettings) {
     async (text, { force = false, overrideConfig = null } = {}) => {
       if (!force && (!spokenEnabled || !autoPlayback)) return;
 
-      const chunks = splitSpeechChunks(text);
+      const chunks = splitSpeechChunks(text, 450, settings.userName || 'Boss');
       if (chunks.length === 0) return;
 
       const voiceName = overrideConfig?.voiceName ?? settings.voiceName ?? '';
@@ -162,7 +162,7 @@ export function useSpeechPlayer(settings = {}, onUpdateSettings) {
       const volume = Number(overrideConfig?.speechVolume ?? settings.speechVolume ?? 100);
 
       const selectedMeta = availableVoices.find((v) => v.name === voiceName);
-      const useWebSpeech = selectedMeta?.source === 'web' || Math.abs(pitch - 1.0) > 0.05;
+      const useWebSpeech = selectedMeta?.source === 'web';
 
       stop();
       const mySession = sessionIdRef.current;
@@ -190,6 +190,7 @@ export function useSpeechPlayer(settings = {}, onUpdateSettings) {
             voice: voiceName,
             rate,
             volume,
+            userName: settings.userName || 'Boss',
             signal: controller.signal,
           });
 

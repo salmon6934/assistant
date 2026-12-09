@@ -3,14 +3,14 @@ import { config } from '../config/env.js';
 import { getDb } from '../database/db.js';
 
 export const DEFAULT_SYSTEM_PROMPT =
-  'You are Quixi, a helpful, concise personal desktop AI assistant. Answer clearly and accurately. When open_application succeeds, reply concisely with "Done! opened <app>" (using the tool\'s message). When open_application returns APP_NOT_ALLOWED, state clearly that you are not allowed to open that app.';
+  'You are Quixi, a helpful personal desktop AI assistant. For task executions (opening apps, playing songs/videos, volume/media controls, notes, tasks, memory), reply in 5 to 10 words max (e.g., "Done! Opened Discord.", "Volume set to 7."). For normal questions, reply in 1 to 3 concise lines unless the user asks for more detail. When open_application succeeds, reply with "Done! opened <app>". When open_application returns APP_NOT_ALLOWED, state clearly that you are not allowed to open that app. At the very end of every response, append [[STATUS:FOLLOWUP]] if you are asking the user a follow-up or clarifying question and waiting for their reply, or [[STATUS:ANSWERED]] otherwise.';
 
 export function buildSystemPrompt(userName = 'Boss', basePrompt = DEFAULT_SYSTEM_PROMPT) {
   const safeName =
     typeof userName === 'string' && userName.trim()
       ? userName.trim().slice(0, 40)
       : 'Boss';
-  return `${basePrompt} Address the user as "${safeName}" naturally in conversation.`;
+  return `${basePrompt} Always address the user as "${safeName}" at the very end of your reply (right before the [[STATUS:...]] tag), never at the beginning or middle.`;
 }
 
 function deriveTitle(text) {

@@ -61,25 +61,46 @@ export default function SettingsDrawer({
   const [keyStatus, setKeyStatus] = useState({
     hasGroqKey: false,
     hasGeminiKey: false,
+    hasFreemodelKey: false,
     defaultProvider: 'groq',
     hasSpotifyClientId: false,
   });
   const [groqKeyDraft, setGroqKeyDraft] = useState('');
   const [geminiKeyDraft, setGeminiKeyDraft] = useState('');
+  const [freemodelKeyDraft, setFreemodelKeyDraft] = useState('');
   const [spotifyClientIdDraft, setSpotifyClientIdDraft] = useState('');
   const [providerDraft, setProviderDraft] = useState('groq');
   const [keysFeedback, setKeysFeedback] = useState(null);
   const [savingKeys, setSavingKeys] = useState(false);
+
+  const [voiceDraft, setVoiceDraft] = useState({
+    voiceName: settings.voiceName || '',
+    speechRate: settings.speechRate ?? 1,
+    speechPitch: settings.speechPitch ?? 1.0,
+    speechVolume: settings.speechVolume ?? 100,
+  });
+  const [voiceSaveFeedback, setVoiceSaveFeedback] = useState(null);
+  const [previewingVoice, setPreviewingVoice] = useState(null);
 
   useEffect(() => {
     setNameDraft(settings.userName || 'Boss');
   }, [settings.userName]);
 
   useEffect(() => {
+    setVoiceDraft({
+      voiceName: settings.voiceName || '',
+      speechRate: settings.speechRate ?? 1,
+      speechPitch: settings.speechPitch ?? 1.0,
+      speechVolume: settings.speechVolume ?? 100,
+    });
+  }, [settings.voiceName, settings.speechRate, settings.speechPitch, settings.speechVolume]);
+
+  useEffect(() => {
     if (!isOpen) {
       setConfirmClear(false);
       setClearFeedback(null);
       setKeysFeedback(null);
+      setVoiceSaveFeedback(null);
       return undefined;
     }
     fetchApiKeyStatus().then((st) => {
@@ -201,11 +222,13 @@ export default function SettingsDrawer({
       const payload = { defaultProvider: providerDraft };
       if (groqKeyDraft.trim()) payload.groqApiKey = groqKeyDraft.trim();
       if (geminiKeyDraft.trim()) payload.geminiApiKey = geminiKeyDraft.trim();
+      if (freemodelKeyDraft.trim()) payload.freemodelApiKey = freemodelKeyDraft.trim();
       if (spotifyClientIdDraft.trim()) payload.spotifyClientId = spotifyClientIdDraft.trim();
       const updated = await saveApiKeys(payload);
       setKeyStatus(updated);
       setGroqKeyDraft('');
       setGeminiKeyDraft('');
+      setFreemodelKeyDraft('');
       setSpotifyClientIdDraft('');
       setKeysFeedback({ type: 'ok', text: 'API keys saved and active.' });
     } catch (err) {
@@ -404,8 +427,23 @@ export default function SettingsDrawer({
                     className="mt-1 w-full rounded-lg border border-[#1f293d] bg-[#0b0e14] px-2.5 py-1.5 text-xs text-[#eef2f7] outline-none focus:border-blue-500"
                   >
                     <option value="groq">Groq</option>
+                    <option value="freemodel">FreeModel</option>
                     <option value="gemini">Gemini</option>
                   </select>
+                </div>
+
+                <div>
+                  <label htmlFor="quixi-freemodel-key" className="block text-[11px] text-[#9aa7bd]">
+                    FreeModel API Key {keyStatus.hasFreemodelKey ? '(Configured)' : '(Not set)'}
+                  </label>
+                  <input
+                    id="quixi-freemodel-key"
+                    type="password"
+                    value={freemodelKeyDraft}
+                    onChange={(e) => setFreemodelKeyDraft(e.target.value)}
+                    placeholder={keyStatus.hasFreemodelKey ? 'Configured — paste to replace' : 'fm_...'}
+                    className="mt-1 w-full rounded-lg border border-[#1f293d] bg-[#0b0e14] px-2.5 py-1.5 text-xs text-[#eef2f7] outline-none focus:border-blue-500"
+                  />
                 </div>
 
                 <div>
@@ -506,62 +544,112 @@ export default function SettingsDrawer({
               </label>
 
               <div>
-                <div className="flex items-center justify-between">
-                  <label htmlFor="quixi-voice-select" className="text-xs font-medium text-[#9aa7bd]">
-                    Voice
-                  </label>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-xs font-medium text-[#9aa7bd]">
+                    Select Voice ({availableVoices.length + 1})
+                  </span>
                   <button
                     type="button"
-                    onClick={() => onPreviewVoice?.()}
+                    onClick={async () => {
+                      setPreviewingVoice(voiceDraft.voiceName || '__default__');
+                      try {
+                        await onPreviewVoice?.(voiceDraft);
+                      } finally {
+                        setPreviewingVoice(null);
+                      }
+                    }}
                     className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#1f293d] bg-[#171e2e] px-2.5 py-1 text-[11px] font-medium text-blue-400 hover:border-blue-500"
                   >
                     <Play size={11} aria-hidden="true" />
-                    <span>Preview</span>
+                    <span>Preview Selected</span>
                   </button>
                 </div>
-                <select
-                  id="quixi-voice-select"
-                  value={settings.voiceName || ''}
-                  onChange={(e) => onUpdateSettings({ voiceName: e.target.value })}
-                  className="mt-1.5 w-full rounded-lg border border-[#1f293d] bg-[#111622] px-3 py-2 text-sm text-[#eef2f7] outline-none focus:border-blue-500"
-                >
-                  <option value="">System Default Voice</option>
-                  {availableVoices.map((v) => (
-                    <option key={v.name} value={v.name}>
-                      {v.name} ({v.lang})
-                    </option>
-                  ))}
-                </select>
+
+                <div className="max-h-52 space-y-1 overflow-y-auto rounded-xl border border-[#1f293d] bg-[#111622] p-2">
+                  {[
+                    { name: '', label: 'Default Neural Voice (Ava)', lang: 'en-US · Neural' },
+                    ...availableVoices.map((v) => ({ name: v.name, label: v.name, lang: v.lang })),
+                  ].map((v) => {
+                    const selected = (voiceDraft.voiceName || '') === v.name;
+                    const isThisPreviewing = previewingVoice === (v.name || '__default__');
+                    return (
+                      <div
+                        key={v.name || '__default__'}
+                        onClick={() => {
+                          setVoiceDraft((prev) => ({ ...prev, voiceName: v.name }));
+                          setVoiceSaveFeedback(null);
+                        }}
+                        className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
+                          selected
+                            ? 'border-blue-500 bg-blue-600/15'
+                            : 'border-transparent hover:bg-[#171e2e]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-medium text-[#eef2f7]">{v.label}</div>
+                          <div className="truncate text-[10px] text-[#6c7a93]">{v.lang}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            setPreviewingVoice(v.name || '__default__');
+                            try {
+                              await onPreviewVoice?.({ ...voiceDraft, voiceName: v.name });
+                            } finally {
+                              setPreviewingVoice(null);
+                            }
+                          }}
+                          title={`Preview ${v.label}`}
+                          aria-label={`Preview ${v.label}`}
+                          className={`inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border text-xs transition-colors ${
+                            isThisPreviewing
+                              ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
+                              : 'border-[#1f293d] bg-[#0b0e14] text-blue-400 hover:border-blue-500'
+                          }`}
+                        >
+                          <Play size={11} fill="currentColor" aria-hidden="true" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               <div>
                 <div className="flex justify-between text-xs text-[#9aa7bd]">
                   <span>Speech Rate</span>
-                  <span>{settings.speechRate ?? 1}</span>
+                  <span>{voiceDraft.speechRate}</span>
                 </div>
                 <input
                   type="range"
                   min={-10}
                   max={10}
                   step={1}
-                  value={settings.speechRate ?? 1}
-                  onChange={(e) => onUpdateSettings({ speechRate: Number(e.target.value) })}
+                  value={voiceDraft.speechRate}
+                  onChange={(e) => {
+                    setVoiceDraft((prev) => ({ ...prev, speechRate: Number(e.target.value) }));
+                    setVoiceSaveFeedback(null);
+                  }}
                   className="mt-1.5 w-full accent-blue-600"
                 />
               </div>
 
               <div>
                 <div className="flex justify-between text-xs text-[#9aa7bd]">
-                  <span>Speech Pitch</span>
-                  <span>{Number(settings.speechPitch ?? 1).toFixed(1)}</span>
+                  <span>Speech Pitch (Web Voices)</span>
+                  <span>{Number(voiceDraft.speechPitch).toFixed(1)}</span>
                 </div>
                 <input
                   type="range"
                   min={0.5}
                   max={2.0}
                   step={0.1}
-                  value={settings.speechPitch ?? 1.0}
-                  onChange={(e) => onUpdateSettings({ speechPitch: Number(e.target.value) })}
+                  value={voiceDraft.speechPitch}
+                  onChange={(e) => {
+                    setVoiceDraft((prev) => ({ ...prev, speechPitch: Number(e.target.value) }));
+                    setVoiceSaveFeedback(null);
+                  }}
                   className="mt-1.5 w-full accent-blue-600"
                 />
               </div>
@@ -569,17 +657,36 @@ export default function SettingsDrawer({
               <div>
                 <div className="flex justify-between text-xs text-[#9aa7bd]">
                   <span>Volume</span>
-                  <span>{settings.speechVolume ?? 100}%</span>
+                  <span>{voiceDraft.speechVolume}%</span>
                 </div>
                 <input
                   type="range"
                   min={0}
                   max={100}
                   step={5}
-                  value={settings.speechVolume ?? 100}
-                  onChange={(e) => onUpdateSettings({ speechVolume: Number(e.target.value) })}
+                  value={voiceDraft.speechVolume}
+                  onChange={(e) => {
+                    setVoiceDraft((prev) => ({ ...prev, speechVolume: Number(e.target.value) }));
+                    setVoiceSaveFeedback(null);
+                  }}
                   className="mt-1.5 w-full accent-blue-600"
                 />
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await onUpdateSettings(voiceDraft);
+                    setVoiceSaveFeedback('Voice settings saved and applied.');
+                  }}
+                  className="cursor-pointer rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                >
+                  Save Voice Settings
+                </button>
+                {voiceSaveFeedback && (
+                  <span className="text-[11px] text-emerald-400">{voiceSaveFeedback}</span>
+                )}
               </div>
 
               {isElectron && (

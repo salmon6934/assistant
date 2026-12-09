@@ -269,11 +269,11 @@ export async function saveApiKeys(payload) {
   return data;
 }
 
-export async function synthesizeSpeech({ text, voice, rate, volume, signal }) {
+export async function synthesizeSpeech({ text, voice, rate, volume, userName, signal }) {
   const response = await fetch(`${API_BASE_URL}/api/voice/tts`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, voice, rate, volume }),
+    body: JSON.stringify({ text, voice, rate, volume, userName }),
     signal,
   });
 
