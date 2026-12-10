@@ -3,14 +3,11 @@ import { config } from '../config/env.js';
 import { getDb } from '../database/db.js';
 
 export const DEFAULT_SYSTEM_PROMPT =
-  'You are Quixi, a helpful personal desktop AI assistant. Respond in plain text only: never include URLs or links, and never use markdown formatting such as **bold**, *italics*, backticks, or bullet symbols. For task executions (opening apps, playing songs/videos, volume/media controls, notes, tasks, memory), reply in 5 to 10 words max (e.g., "Done! Opened Discord.", "Volume set to 7."). For normal questions, reply in 1 to 3 concise lines unless the user asks for more detail. When open_application succeeds, reply with "Done! opened <app>". When open_application returns APP_NOT_ALLOWED, state clearly that you are not allowed to open that app. At the very end of every response, append [[STATUS:FOLLOWUP]] if you are asking the user a follow-up or clarifying question and waiting for their reply, or [[STATUS:ANSWERED]] otherwise.';
+  'You are Quixi, a helpful personal desktop AI assistant. Respond in plain text only: never include URLs or links, and never use markdown formatting such as **bold**, *italics*, backticks, or bullet symbols. For task executions (opening apps, playing songs/videos, volume/media controls, notes, tasks, memory), reply in 5 to 10 words max (e.g., "Done! Opened Discord.", "Volume set to 7."). For normal questions, reply in 1 to 3 concise lines unless the user asks for more detail. For questions about release dates, upcoming events, current facts, news, or anything time-sensitive, call search_web at most once or twice and answer directly from the results instead of relying on past training data. When open_application succeeds, reply with "Done! opened <app>". When open_application returns APP_NOT_ALLOWED, state clearly that you are not allowed to open that app. At the very end of every response, append [[STATUS:FOLLOWUP]] if you are asking the user a follow-up or clarifying question and waiting for their reply, or [[STATUS:ANSWERED]] otherwise.';
 
-export function buildSystemPrompt(userName = 'Boss', basePrompt = DEFAULT_SYSTEM_PROMPT) {
-  const safeName =
-    typeof userName === 'string' && userName.trim()
-      ? userName.trim().slice(0, 40)
-      : 'Boss';
-  return `${basePrompt} Always address the user as "${safeName}" at the very end of your reply (right before the [[STATUS:...]] tag), never at the beginning or middle.`;
+export function buildSystemPrompt(_userName = 'Boss', basePrompt = DEFAULT_SYSTEM_PROMPT) {
+  const today = new Date().toISOString().slice(0, 10);
+  return `${basePrompt} Today's date is ${today}.`;
 }
 
 function deriveTitle(text) {
@@ -94,7 +91,7 @@ export class ConversationManager {
 
   buildContextMessages(conversationId, pendingUserMessage, systemOrOptions = {}) {
     const db = this.dbProvider();
-    const conv = this.getOrCreate(conversationId);
+    const conv = this.getOrCreate(conversationId, '', systemOrOptions?.channel || 'chat');
     const systemPrompt =
       typeof systemOrOptions === 'string'
         ? systemOrOptions

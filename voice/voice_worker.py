@@ -76,6 +76,7 @@ def handle_stt(req: dict) -> dict:
     wav_path = req["wav_path"]
     model_name = req.get("model") or "base.en"
     initial_prompt = req.get("prompt") or None
+    hotwords = req.get("hotwords") or None
 
     model = get_whisper_model(model_name)
     segments, info = model.transcribe(
@@ -84,14 +85,16 @@ def handle_stt(req: dict) -> dict:
         beam_size=1,
         best_of=1,
         vad_filter=True,
+        condition_on_previous_text=False,
         initial_prompt=initial_prompt,
+        hotwords=hotwords,
     )
     kept_texts = []
     for seg in segments:
         if model_name == "tiny.en":
-            if getattr(seg, "no_speech_prob", 0.0) > 0.55:
+            if getattr(seg, "no_speech_prob", 0.0) > 0.50:
                 continue
-            if getattr(seg, "avg_logprob", 0.0) < -0.95:
+            if getattr(seg, "avg_logprob", 0.0) < -0.85:
                 continue
         if seg.text and seg.text.strip():
             kept_texts.append(seg.text.strip())
@@ -129,6 +132,31 @@ async def handle_tts_edge_stream(loop_req: dict, req_id: str | None) -> dict:
     return {"streamed": True}
 
 
+def _compress_internal_pauses(samples: np.ndarray, sr: int, min_pause_ms: float = 100.0) -> np.ndarray:
+    """Halve internal pause durations (e.g. around commas) without introducing clicks."""
+    if len(samples) == 0 or sr <= 0:
+        return samples
+    min_len = int(sr * (min_pause_ms / 1000.0))
+    silent = np.abs(samples) < 0.008
+    padded = np.concatenate(([False], silent, [False]))
+    starts = np.where(~padded[:-1] & padded[1:])[0]
+    ends = np.where(padded[:-1] & ~padded[1:])[0]
+
+    parts = []
+    cursor = 0
+    total = len(samples)
+    for st, en in zip(starts, ends):
+        run_len = int(en - st)
+        if st > 0 and en < total and run_len >= min_len:
+            keep_edge = max(1, run_len // 4)
+            parts.append(samples[cursor : st + keep_edge])
+            cursor = en - keep_edge
+    if not parts:
+        return samples
+    parts.append(samples[cursor:])
+    return np.concatenate(parts)
+
+
 def handle_tts_kokoro(req: dict) -> dict:
     voice = req.get("voice") or "af_bella"
     rate_int = max(-10, min(10, int(req.get("rate", 1))))
@@ -139,6 +167,7 @@ def handle_tts_kokoro(req: dict) -> dict:
 
     kokoro = get_kokoro(ttl)
     samples, sr = kokoro.create(req["text"], voice=voice, speed=speed, lang=lang)
+    samples = _compress_internal_pauses(samples, sr)
     with _kokoro_lock:
         global _kokoro_last_used
         _kokoro_last_used = time.monotonic()

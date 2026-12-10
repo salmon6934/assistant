@@ -38,8 +38,8 @@ const IS_DEV = process.argv.includes('--dev') || process.env.ELECTRON_DEV === '1
 const START_IN_BACKGROUND =
   process.argv.includes('--background') || process.argv.includes('--tray');
 const OVERLAY_HTML = path.join(__dirname, 'overlay.html');
-const OVERLAY_WIDTH = 420;
-const OVERLAY_HEIGHT = 185;
+const OVERLAY_WIDTH = 220;
+const OVERLAY_HEIGHT = 220;
 
 const START_GREETINGS = [
   (name) => `Hi ${name}, what's up?`,

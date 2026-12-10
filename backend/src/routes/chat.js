@@ -39,7 +39,7 @@ router.post('/', validateChatRequest, async (req, res, next) => {
     const contextMessages = conversationManager.buildContextMessages(
       activeConversationId,
       message,
-      { userName: preferredName }
+      { userName: preferredName, channel }
     );
 
     const relevantMemories = memoryService.retrieveRelevantMemories(message, {

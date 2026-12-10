@@ -24,19 +24,26 @@
 
     .wrap {
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       justify-content: center;
       width: 100%;
       height: 100%;
-      padding: 6px 12px 0;
+      padding: 10px;
     }
 
     .pill {
       display: flex;
       flex-direction: column;
       align-items: center;
+      justify-content: center;
       gap: 6px;
-      width: 100%;
+      width: 196px;
+      min-height: 196px;
+      padding: 12px 14px;
+      border-radius: 22px;
+      background: #080708;
+      border: 1px solid #2d1b21;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.72);
       color: #f5eded;
       transform: translateY(-24px) scale(0.94);
       opacity: 0;
@@ -73,7 +80,7 @@
     }
 
     .caption {
-      max-width: 388px;
+      max-width: 172px;
       min-height: 20px;
       text-align: center;
       font-size: 13px;
@@ -183,7 +190,7 @@
       const nC = ORB_CHARSET.length - 1;
       const scale = (1 + 0.032 * bW * Math.sin(orbBreath)) * (1 + 0.075 * L);
       const R = Math.min(orbW, orbH) * 0.4 * scale;
-      let lx = Math.cos(light) * 0.45 - 0.2, ly = -0.5 + Math.sin(light) * 0.12, lz = 0.78;
+      let lx = Math.cos(orbLight) * 0.45 - 0.2, ly = -0.5 + Math.sin(orbLight) * 0.12, lz = 0.78;
       const ll = Math.hypot(lx, ly, lz);
       lx /= ll; ly /= ll; lz /= ll;
       const cs = Math.cos(orbSpin * 2.2), sn = Math.sin(orbSpin * 2.2);
@@ -261,10 +268,10 @@
       }
     }
 
-    const WAKE_WORD_RE = /\b(?:(?:hey|hi|ok|okay|o\.?k\.?|and)[,\s]+(?:quixi|quixy|quixey|quixie|quicksy|kwiksy|quickie|quick\s*see|quick\s*c|quick\s*say|kicksy|creeksy|pixie|dixie|dixy|fixie)|(?:quixi|quixy|quixey|quixie))\b[,:\s]*/i;
-    const CANCEL_PHRASE_RE = /^(?:no+|nope|nothing|do nothing|false alarm|never\s*mind|cancel|stop|ignore|ignore that|sorry|my bad|not you|dismiss|go back to sleep|shut up)[.!?,\s]*$/i;
+    const WAKE_WORD_RE = /\b(?:hey|hi|hello|ok|okay|o\.?k\.?|take)[,\s]+(?:quixi|quixy|quixey|quixie|quix\s*i|quicksy|quicks\s*y|kwiksy|kwik\s*see|quickie|quick\s*see|quick\s*si|quick\s*c|quick\s*z|quick\s*say|kicksy|kicks\s*y|creeksy|pixie|dixie|dixy|fixie|trixie|rixie|wicky)\b[,:\s]*/i;
+    const CANCEL_PHRASE_RE = /^(?:no+|nope|nothing|to nothing|do nothing|false alarm|never\s*mind|cancel|stop|ignore|ignore that|sorry|my bad|not you|dismiss|go back to sleep|shut up)[.!?,\s]*$/i;
     const PRIVACY_ON_RE = /\b(?:turn\s+on|enable|activate|enter|switch\s+to|start)\s+privacy(?:\s+mode)?\b/i;
-    const SPEECH_RMS_THRESHOLD = 0.025;
+    const SPEECH_RMS_THRESHOLD = 0.045;
     const MIC_AUDIO_CONSTRAINTS = {
       echoCancellation: true,
       noiseSuppression: true,
@@ -375,11 +382,14 @@
       return chunks;
     }
 
-    function playAudioWithChunkedCaption(audio, fullText) {
+    function playAudioWithChunkedCaption(audio, fullText, { playbackRate = 1.0 } = {}) {
       const chunks = splitCaptionChunks(fullText);
       const estSeconds = Math.max(1.2, String(fullText || '').length / 15);
       let lastIdx = -1;
       let timer = null;
+      if (playbackRate && playbackRate !== 1.0) {
+        audio.playbackRate = playbackRate;
+      }
 
       const syncChunk = () => {
         if (chunks.length === 0) return;
@@ -412,16 +422,18 @@
       });
     }
 
-    async function playTts(text, { force = false } = {}) {
+    async function playTts(text, { force = false, playbackRate = 1.0, skipOverlayState = false } = {}) {
       if (!text || !text.trim()) return;
       if (!force && !settings.spokenResponsesEnabled) return;
       const chunks = splitCaptionChunks(text);
-      await desktop?.setOverlayState({
-        phase: 'speaking',
-        title: 'Quixi',
-        subtitle: '',
-        level: 0.65,
-      });
+      if (!skipOverlayState) {
+        await desktop?.setOverlayState({
+          phase: 'speaking',
+          title: 'Quixi',
+          subtitle: '',
+          level: 0.65,
+        });
+      }
       try {
         const voiceName = settings.voiceName || '';
         const pitch = Number(settings.speechPitch ?? 1.0);
@@ -472,7 +484,7 @@
             volume: String(volume),
           });
           const audio = new Audio(`${backendUrl}/api/voice/tts?${params.toString()}`);
-          await playAudioWithChunkedCaption(audio, text);
+          await playAudioWithChunkedCaption(audio, text, { playbackRate });
           return;
         }
 
@@ -743,8 +755,12 @@
         let capturing = false;
         let captureStartMs = 0;
         let lastSpeechMs = 0;
+        let peakRms = 0;
 
         wakeTimer = setInterval(() => {
+          if (wakeCtx && wakeCtx.state === 'suspended') {
+            wakeCtx.resume().catch(() => { });
+          }
           if (busy || mainRecording || wakeChecking || settings.privacyMode || !settings.wakeWordEnabled) {
             if (capturing && wakeRecorder?.state === 'recording') {
               try {
@@ -762,6 +778,7 @@
               capturing = true;
               captureStartMs = now;
               lastSpeechMs = now;
+              peakRms = rms;
               chunks = [];
               wakeRecorder = mimeType
                 ? new MediaRecorder(wakeStream, { mimeType })
@@ -771,10 +788,11 @@
               };
               wakeRecorder.onstop = async () => {
                 const speechDurationMs = lastSpeechMs - captureStartMs;
+                const capturedPeakRms = peakRms;
                 const blob = new Blob(chunks, { type: wakeRecorder?.mimeType || 'audio/webm' });
                 chunks = [];
                 capturing = false;
-                if (busy || mainRecording || settings.privacyMode || speechDurationMs < 250 || blob.size < 1000) return;
+                if (busy || mainRecording || settings.privacyMode || speechDurationMs < 200 || blob.size < 1200) return;
 
                 wakeChecking = true;
                 try {
@@ -790,7 +808,7 @@
                   if (!res.ok) return;
                   const data = await res.json();
                   const text = (data?.text || '').trim();
-                  desktop?.logWake?.(`transcribed="${text}"`);
+                  desktop?.logWake?.(`transcribed="${text}" rms=${capturedPeakRms.toFixed(3)} dur=${speechDurationMs}ms`);
                   const match = WAKE_WORD_RE.exec(text);
                   if (match) {
                     const trailing = text.slice(match.index + match[0].length).trim();
@@ -804,12 +822,9 @@
                         level: 0.35,
                       });
                       if (settings.greetingEnabled && settings.spokenResponsesEnabled) {
-                        await playTts(`Yes ${settings.userName || 'Boss'}?`);
-                        await desktop?.setOverlayState({
-                          phase: 'listening',
-                          title: 'Quixi is listening...',
-                          subtitle: 'Speak your command',
-                          level: 0.35,
+                        void playTts(`Yes ${settings.userName || 'Boss'}?`, {
+                          playbackRate: 1.3,
+                          skipOverlayState: true,
                         });
                       }
                       await captureAndConverse();
@@ -826,6 +841,7 @@
             return;
           }
 
+          if (rms > peakRms) peakRms = rms;
           if (rms >= SPEECH_RMS_THRESHOLD) {
             lastSpeechMs = now;
           }

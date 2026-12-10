@@ -68,6 +68,7 @@ export async function transcribeAudioFile(filePath, { model = process.env.WHISPE
   try {
     await convertToWhisperWav(filePath, wavPath);
     const initialPrompt = model === 'tiny.en' ? '' : buildInitialPrompt();
+    const hotwords = model === 'tiny.en' ? 'Quixi' : '';
 
     let parsed;
     try {
@@ -77,6 +78,7 @@ export async function transcribeAudioFile(filePath, { model = process.env.WHISPE
           wav_path: wavPath,
           model,
           prompt: initialPrompt,
+          hotwords,
         },
         { timeoutMs: TRANSCRIBE_TIMEOUT_MS }
       );

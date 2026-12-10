@@ -263,13 +263,22 @@ export function useSpeechPlayer(settings = {}, onUpdateSettings) {
 
   const previewVoice = useCallback(
     async (overrideConfig = {}) => {
+      const targetVoice = overrideConfig.voiceName ?? settings.voiceName ?? '';
+      const meta = availableVoices.find((v) => v.name === targetVoice);
+      if (meta?.source === 'kokoro') {
+        await speak('Hi Boss! How are you doing?', {
+          force: true,
+          overrideConfig: { ...overrideConfig, speechRate: 1, speechVolume: 100 },
+        });
+        return;
+      }
       const name = overrideConfig.userName || settings.userName || 'Boss';
       await speak(`Hi ${name}, this is Quixi. Ready when you are.`, {
         force: true,
         overrideConfig,
       });
     },
-    [settings.userName, speak]
+    [availableVoices, settings.userName, settings.voiceName, speak]
   );
 
   return {

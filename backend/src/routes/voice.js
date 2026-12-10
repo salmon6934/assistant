@@ -105,6 +105,7 @@ router.post(
             typeof requestedUserName === 'string' && requestedUserName.trim()
               ? requestedUserName.trim()
               : undefined,
+          channel: 'voice',
         }
       );
 

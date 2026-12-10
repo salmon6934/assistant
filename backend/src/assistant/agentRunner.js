@@ -63,8 +63,8 @@ const TOOL_INTENT_RULES = [
     tools: ['get_current_datetime'],
   },
   {
-    pattern: /\b(search|google|look up|lookup|find online|news|weather|price|who is|latest|current)\b/i,
-    tools: ['search_web'],
+    pattern: /\b(search|google|look up|lookup|find online|news|weather|price|stock|score|who is|what is|when is|when was|when does|when will|release|released|releasing|upcoming|schedule|latest|current|recent|202\d)\b/i,
+    tools: ['search_web', 'get_current_datetime'],
   },
   {
     pattern: /\b(file|files|folder|directory|document|doc|pdf|txt|markdown|summarize|summary|read)\b/i,
@@ -252,6 +252,23 @@ export async function runAssistantTurn({
         toolsUsed,
       };
     }
+  }
+
+  if (toolDefinitions.length > 0) {
+    const finalResult = await gateway.generate({
+      provider,
+      messages: workingMessages,
+      tools: [],
+    });
+    const parsed = extractResponseStatus(finalResult.content);
+    return {
+      ...finalResult,
+      content: parsed.content,
+      expectsFollowUp: finalResult.isFallback ? false : parsed.expectsFollowUp,
+      responseStatus: finalResult.isFallback ? 'answered' : parsed.responseStatus,
+      clientAction,
+      toolsUsed,
+    };
   }
 
   return {
