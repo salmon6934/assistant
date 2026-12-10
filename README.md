@@ -2,7 +2,7 @@
 
 **Quixi** is a voice-enabled, background-capable personal AI assistant for **Windows 10/11** built with **Electron**, **React + Vite**, **Node.js + Express**, and **SQLite**.
 
-It lives quietly in your system tray, wakes on **"Quixi"** / **"Hey Quixi"** / **"OK Quixi"** or **`Ctrl+Shift+Space`**, shows a floating crimson **ASCII Orb** with chunked spoken captions, and speaks back using **Kokoro** (100% local neural TTS) or **`edge-tts`** (with automatic Windows Speech fallback).
+It lives quietly in your system tray, wakes on **"Hey Quixi"** / **"OK Quixi"** / **"Hi Quixi"** or **`Ctrl+Shift+Space`**, shows a floating crimson **ASCII Orb** with chunked spoken captions, and speaks back using **Kokoro** (100% local neural TTS) or **`edge-tts`** (with automatic Windows Speech fallback).
 
 ---
 
@@ -30,7 +30,7 @@ It lives quietly in your system tray, wakes on **"Quixi"** / **"Hey Quixi"** / *
 ## Installation
 
 ### Option 1: Windows Installer (GitHub Releases — Recommended)
-1. Download **`Quixi Setup.exe`** from the [**Releases**](../../releases) page and run it.
+1. Download **`Quixi Setup 0.1.0.exe`** (or latest release installer) from the [**Releases**](../../releases) page and run it.
 2. Launch **Quixi** from the Start Menu (or pin it to your Taskbar).
 3. **Add API Keys**: Open **Settings** (in the bottom pill) → **General** → **API Keys & AI Provider** and save your Groq / FreeModel / Gemini key (see below).
 4. **Enable Voice Engine** *(1-click, requires [Python 3.11+](https://www.python.org/downloads/) with "Add python.exe to PATH" checked)*:

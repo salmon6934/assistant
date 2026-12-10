@@ -55,3 +55,6 @@ voice/tmp/
 # Local Kokoro TTS model binaries & temporary samples
 voice/models/
 voice/tts_samples/
+
+#releases
+release/
