@@ -53,3 +53,12 @@ tasksRouter.patch('/:id/complete', (req, res, next) => {
     next(err);
   }
 });
+
+tasksRouter.post('/reminders/poll', (_req, res, next) => {
+  try {
+    const reminders = productivityService.pollDueReminders();
+    res.json({ count: reminders.length, reminders });
+  } catch (err) {
+    next(err);
+  }
+});

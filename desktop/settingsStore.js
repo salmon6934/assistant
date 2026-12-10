@@ -8,6 +8,7 @@ export const DEFAULT_DESKTOP_SETTINGS = {
   greetingEnabled: true,
   launchAtLogin: false,
   backgroundMode: true,
+  autoSendChatVoice: false,
 
   // Voice
   spokenResponsesEnabled: true,
@@ -54,6 +55,9 @@ function sanitizeSettings(raw = {}) {
     greetingEnabled: Boolean(raw.greetingEnabled ?? DEFAULT_DESKTOP_SETTINGS.greetingEnabled),
     launchAtLogin: Boolean(raw.launchAtLogin ?? DEFAULT_DESKTOP_SETTINGS.launchAtLogin),
     backgroundMode: Boolean(raw.backgroundMode ?? DEFAULT_DESKTOP_SETTINGS.backgroundMode),
+    autoSendChatVoice: Boolean(
+      raw.autoSendChatVoice ?? DEFAULT_DESKTOP_SETTINGS.autoSendChatVoice
+    ),
     spokenResponsesEnabled: Boolean(
       raw.spokenResponsesEnabled ?? DEFAULT_DESKTOP_SETTINGS.spokenResponsesEnabled
     ),

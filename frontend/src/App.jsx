@@ -1,31 +1,44 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ChatHeader from './components/ChatHeader.jsx';
+import FloatingNavPill from './components/FloatingNavPill.jsx';
+import ConversationHistoryBar from './components/ConversationHistoryBar.jsx';
 import MessageList from './components/MessageList.jsx';
 import ChatInput from './components/ChatInput.jsx';
+import TalkView from './components/TalkView.jsx';
+import RemindersView from './components/RemindersView.jsx';
 import MemoryDrawer from './components/MemoryDrawer.jsx';
 import SettingsDrawer from './components/SettingsDrawer.jsx';
 import {
   clearAllConversations,
   converseVoice,
   fetchConversationHistory,
-  resetConversation,
+  fetchConversations,
   sendChatMessage,
 } from './services/api.js';
 import { useVoiceRecorder } from './hooks/useVoiceRecorder.js';
 import { useSpeechPlayer } from './hooks/useSpeechPlayer.js';
 import { useAppSettings } from './hooks/useAppSettings.js';
 
-const ACTIVE_CONVERSATION_KEY = 'aiassistant:activeConversationId';
+const CHAT_CONVERSATION_KEY = 'quixi.chatConversationId.v1';
+const VOICE_CONVERSATION_KEY = 'quixi.voiceConversationId.v1';
 
-function getOrCreateConversationId() {
+function getOrCreateStorageId(storageKey) {
   try {
-    const saved = localStorage.getItem(ACTIVE_CONVERSATION_KEY);
+    const saved = localStorage.getItem(storageKey);
     if (saved) return saved;
     const fresh = crypto.randomUUID();
-    localStorage.setItem(ACTIVE_CONVERSATION_KEY, fresh);
+    localStorage.setItem(storageKey, fresh);
     return fresh;
   } catch {
     return crypto.randomUUID();
+  }
+}
+
+function saveStorageId(storageKey, id) {
+  try {
+    localStorage.setItem(storageKey, id);
+  } catch {
+    // Ignore storage quota errors
   }
 }
 
@@ -34,21 +47,78 @@ function formatTimestamp(isoOrDate = new Date()) {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+function mapHistoryMessages(history) {
+  if (!history || !Array.isArray(history.messages)) return [];
+  return history.messages.map((m) => ({
+    id: String(m.id ?? crypto.randomUUID()),
+    role: m.role,
+    content: m.content,
+    toolsUsed: Array.isArray(m.toolsUsed) ? m.toolsUsed : [],
+    timestamp: formatTimestamp(m.timestamp),
+  }));
+}
+
 export default function App() {
-  const [conversationId, setConversationId] = useState(() => getOrCreateConversationId());
-  const [messages, setMessages] = useState([]);
+  const [activeSection, setActiveSection] = useState('talk');
+
+  const [chatConversationId, setChatConversationId] = useState(() =>
+    getOrCreateStorageId(CHAT_CONVERSATION_KEY)
+  );
+  const [voiceConversationId, setVoiceConversationId] = useState(() =>
+    getOrCreateStorageId(VOICE_CONVERSATION_KEY)
+  );
+
+  const [chatMessages, setChatMessages] = useState([]);
+  const [voiceMessages, setVoiceMessages] = useState([]);
+  const [chatHistoryList, setChatHistoryList] = useState([]);
+  const [voiceHistoryList, setVoiceHistoryList] = useState([]);
+  const [chatHistoryOpen, setChatHistoryOpen] = useState(false);
+  const [voiceHistoryOpen, setVoiceHistoryOpen] = useState(false);
+
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [memoryOpen, setMemoryOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [lastVoiceLatency, setLastVoiceLatency] = useState(null);
+  const [voiceLevel, setVoiceLevel] = useState(0);
 
   const { isElectron, settings, updateSettings } = useAppSettings();
   const inFlightRef = useRef(false);
   const requestAbortRef = useRef(null);
   const pttActiveRef = useRef(false);
   const speech = useSpeechPlayer(settings, updateSettings);
+
+  const refreshChannelLists = useCallback(async () => {
+    const [chats, voices] = await Promise.all([
+      fetchConversations({ limit: 30, channel: 'chat' }),
+      fetchConversations({ limit: 30, channel: 'voice' }),
+    ]);
+    setChatHistoryList(chats);
+    setVoiceHistoryList(voices);
+  }, []);
+
+  const refreshChatMessages = useCallback((convId) => {
+    fetchConversationHistory(convId).then((history) => {
+      setChatMessages(mapHistoryMessages(history));
+    });
+  }, []);
+
+  const refreshVoiceMessages = useCallback((convId) => {
+    fetchConversationHistory(convId).then((history) => {
+      setVoiceMessages(mapHistoryMessages(history));
+    });
+  }, []);
+
+  useEffect(() => {
+    refreshChatMessages(chatConversationId);
+  }, [chatConversationId, refreshChatMessages]);
+
+  useEffect(() => {
+    refreshVoiceMessages(voiceConversationId);
+  }, [voiceConversationId, refreshVoiceMessages]);
+
+  useEffect(() => {
+    refreshChannelLists();
+  }, [refreshChannelLists]);
 
   const handleVoiceAudio = useCallback(
     async (audioBlob) => {
@@ -65,18 +135,14 @@ export default function App() {
 
       try {
         const data = await converseVoice(audioBlob, {
-          conversationId,
+          conversationId: voiceConversationId,
           userName: settings.userName,
           signal: controller.signal,
         });
 
-        if (data.conversationId && data.conversationId !== conversationId) {
-          setConversationId(data.conversationId);
-          try {
-            localStorage.setItem(ACTIVE_CONVERSATION_KEY, data.conversationId);
-          } catch {
-            // Ignore storage quota errors
-          }
+        if (data.conversationId && data.conversationId !== voiceConversationId) {
+          setVoiceConversationId(data.conversationId);
+          saveStorageId(VOICE_CONVERSATION_KEY, data.conversationId);
         }
 
         const userMsg = {
@@ -93,12 +159,19 @@ export default function App() {
           timestamp: formatTimestamp(data.timestamp),
         };
 
-        setMessages((prev) => [...prev, userMsg, assistantMsg]);
+        setVoiceMessages((prev) => [...prev, userMsg, assistantMsg]);
         if (data.latency) {
           setLastVoiceLatency(data.latency);
         }
+        refreshChannelLists();
+        if (typeof data?.clientAction?.privacyMode === 'boolean') {
+          updateSettings({ privacyMode: data.clientAction.privacyMode });
+        }
         replyToSpeak = data.reply || '';
-        shouldFollowUp = Boolean(data.expectsFollowUp) && !settings.privacyMode;
+        shouldFollowUp =
+          Boolean(data.expectsFollowUp) &&
+          !settings.privacyMode &&
+          !data?.clientAction?.privacyMode;
       } catch (err) {
         if (err.name !== 'AbortError') {
           setError(err.message || 'Voice conversation failed.');
@@ -116,33 +189,37 @@ export default function App() {
         voiceRef.current?.startRecording();
       }
     },
-    [conversationId, settings.privacyMode, settings.userName, speech]
+    [refreshChannelLists, settings.privacyMode, settings.userName, speech, voiceConversationId]
+  );
+
+  const handleSendRef = useRef(null);
+
+  const handleChatTranscript = useCallback(
+    (transcript) => {
+      const clean = String(transcript || '').trim();
+      if (!clean) return;
+      if (settings.autoSendChatVoice) {
+        handleSendRef.current?.(clean);
+      } else {
+        setInput((prev) => (prev.trim() ? `${prev.trim()} ${clean}` : clean));
+      }
+    },
+    [settings.autoSendChatVoice]
   );
 
   const voice = useVoiceRecorder({
-    onAudioCaptured: handleVoiceAudio,
+    onAudioCaptured: activeSection === 'talk' ? handleVoiceAudio : undefined,
+    onTranscript: activeSection === 'chat' ? handleChatTranscript : undefined,
+    onLevel: setVoiceLevel,
   });
   const voiceRef = useRef(null);
   voiceRef.current = voice;
 
-  const refreshHistory = useCallback((convId) => {
-    fetchConversationHistory(convId).then((history) => {
-      if (!history || !Array.isArray(history.messages)) return;
-      setMessages(
-        history.messages.map((m) => ({
-          id: String(m.id ?? crypto.randomUUID()),
-          role: m.role,
-          content: m.content,
-          toolsUsed: Array.isArray(m.toolsUsed) ? m.toolsUsed : [],
-          timestamp: formatTimestamp(m.timestamp),
-        }))
-      );
-    });
-  }, []);
-
   useEffect(() => {
-    refreshHistory(conversationId);
-  }, [conversationId, refreshHistory]);
+    if (!voice.isRecording) {
+      setVoiceLevel(0);
+    }
+  }, [voice.isRecording]);
 
   useEffect(() => {
     if (!isElectron) return undefined;
@@ -152,23 +229,25 @@ export default function App() {
   useEffect(() => {
     if (!isElectron) return undefined;
     window.assistantDesktop.getAppInfo?.().then((info) => {
-      if (info?.conversationId && info.conversationId !== conversationId) {
-        setConversationId(info.conversationId);
+      if (info?.conversationId && info.conversationId !== voiceConversationId) {
+        setVoiceConversationId(info.conversationId);
+        saveStorageId(VOICE_CONVERSATION_KEY, info.conversationId);
       }
     });
     const unsubConv = window.assistantDesktop.onConversationUpdated?.((updatedId) => {
-      if (updatedId && updatedId !== conversationId) {
-        setConversationId(updatedId);
+      if (updatedId && updatedId !== voiceConversationId) {
+        setVoiceConversationId(updatedId);
+        saveStorageId(VOICE_CONVERSATION_KEY, updatedId);
       } else {
-        refreshHistory(updatedId || conversationId);
+        refreshVoiceMessages(updatedId || voiceConversationId);
       }
+      refreshChannelLists();
     });
     return () => {
       unsubConv?.();
     };
-  }, [isElectron, conversationId, refreshHistory]);
+  }, [isElectron, refreshChannelLists, refreshVoiceMessages, voiceConversationId]);
 
-  // Push-to-Talk (hold Space outside text inputs) + interruption
   useEffect(() => {
     const isEditableTarget = (target) => {
       const tag = target?.tagName;
@@ -176,7 +255,7 @@ export default function App() {
     };
 
     const onKeyDown = (e) => {
-      if (e.code !== 'Space' || e.repeat || memoryOpen || settingsOpen) return;
+      if (e.code !== 'Space' || e.repeat || activeSection === 'memory' || activeSection === 'settings') return;
       if (isEditableTarget(e.target)) return;
       e.preventDefault();
       if (!pttActiveRef.current && !voice.isRecording && !voice.isTranscribing && !isLoading) {
@@ -201,7 +280,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [isLoading, memoryOpen, settingsOpen, speech, voice]);
+  }, [activeSection, isLoading, speech, voice]);
 
   const handleSend = async (text) => {
     const cleanText = text.trim();
@@ -217,7 +296,7 @@ export default function App() {
       timestamp: formatTimestamp(),
     };
 
-    setMessages((prev) => [...prev, userMessage]);
+    setChatMessages((prev) => [...prev, userMessage]);
     setInput('');
     setError(null);
     setIsLoading(true);
@@ -228,18 +307,14 @@ export default function App() {
     try {
       const data = await sendChatMessage({
         message: cleanText,
-        conversationId,
+        conversationId: chatConversationId,
         userName: settings.userName,
         signal: controller.signal,
       });
 
-      if (data.conversationId && data.conversationId !== conversationId) {
-        setConversationId(data.conversationId);
-        try {
-          localStorage.setItem(ACTIVE_CONVERSATION_KEY, data.conversationId);
-        } catch {
-          // Ignore storage quota errors
-        }
+      if (data.conversationId && data.conversationId !== chatConversationId) {
+        setChatConversationId(data.conversationId);
+        saveStorageId(CHAT_CONVERSATION_KEY, data.conversationId);
       }
 
       const assistantMessage = {
@@ -250,8 +325,11 @@ export default function App() {
         timestamp: formatTimestamp(data.timestamp),
       };
 
-      setMessages((prev) => [...prev, assistantMessage]);
-      speech.speak(data.reply);
+      setChatMessages((prev) => [...prev, assistantMessage]);
+      if (typeof data?.clientAction?.privacyMode === 'boolean') {
+        updateSettings({ privacyMode: data.clientAction.privacyMode });
+      }
+      refreshChannelLists();
     } catch (err) {
       if (err.name !== 'AbortError') {
         setError(err.message || 'Unable to reach the assistant backend.');
@@ -262,41 +340,51 @@ export default function App() {
       setIsLoading(false);
     }
   };
+  handleSendRef.current = handleSend;
 
-  const handleReset = () => {
+  const handleNewChat = () => {
     if (isLoading || inFlightRef.current) return;
     speech.stop();
-    resetConversation(conversationId);
     const nextId = crypto.randomUUID();
-    try {
-      localStorage.setItem(ACTIVE_CONVERSATION_KEY, nextId);
-    } catch {
-      // Ignore storage quota errors
-    }
+    saveStorageId(CHAT_CONVERSATION_KEY, nextId);
+    setChatConversationId(nextId);
+    setChatMessages([]);
+    setChatHistoryOpen(false);
+    setError(null);
+    setInput('');
+  };
+
+  const handleNewVoiceSession = () => {
+    if (isLoading || inFlightRef.current) return;
+    speech.stop();
+    const nextId = crypto.randomUUID();
+    saveStorageId(VOICE_CONVERSATION_KEY, nextId);
     if (isElectron) {
       window.assistantDesktop.setConversationId?.(nextId);
     }
-    setConversationId(nextId);
-    setMessages([]);
+    setVoiceConversationId(nextId);
+    setVoiceMessages([]);
+    setVoiceHistoryOpen(false);
     setLastVoiceLatency(null);
     setError(null);
-    setInput('');
   };
 
   const handleClearAllHistory = async () => {
     speech.stop();
     await clearAllConversations();
-    const nextId = crypto.randomUUID();
-    try {
-      localStorage.setItem(ACTIVE_CONVERSATION_KEY, nextId);
-    } catch {
-      // Ignore storage quota errors
-    }
+    const nextChatId = crypto.randomUUID();
+    const nextVoiceId = crypto.randomUUID();
+    saveStorageId(CHAT_CONVERSATION_KEY, nextChatId);
+    saveStorageId(VOICE_CONVERSATION_KEY, nextVoiceId);
     if (isElectron) {
-      window.assistantDesktop.setConversationId?.(nextId);
+      window.assistantDesktop.setConversationId?.(nextVoiceId);
     }
-    setConversationId(nextId);
-    setMessages([]);
+    setChatConversationId(nextChatId);
+    setVoiceConversationId(nextVoiceId);
+    setChatMessages([]);
+    setVoiceMessages([]);
+    setChatHistoryList([]);
+    setVoiceHistoryList([]);
     setLastVoiceLatency(null);
     setError(null);
   };
@@ -304,58 +392,144 @@ export default function App() {
   const status = error ? 'error' : isLoading ? 'loading' : 'ready';
 
   return (
-    <div className="mx-auto flex h-screen max-w-[960px] flex-col bg-[#0b0e14]">
+    <div className="mx-auto flex h-screen max-w-[960px] flex-col bg-[#080708]">
       <ChatHeader
-        status={status}
-        hasMessages={messages.length > 0}
-        onReset={handleReset}
-        onOpenMemory={() => setMemoryOpen(true)}
-        onOpenSettings={() => setSettingsOpen(true)}
+        activeSection={activeSection}
         isSpeaking={speech.isSpeaking}
-        isMuted={speech.isMuted}
-        onToggleMute={speech.toggleMute}
         onStopSpeaking={speech.stop}
         isElectron={isElectron}
         privacyMode={settings.privacyMode}
-        wakeMicActive={settings.wakeWordEnabled && !settings.privacyMode}
         onTogglePrivacy={() => {
           updateSettings({ privacyMode: !settings.privacyMode });
         }}
-      />
-      <MessageList
-        messages={messages}
-        isLoading={isLoading}
-        error={error}
-        onDismissError={() => setError(null)}
-        onSelectPrompt={handleSend}
-        onSpeakMessage={(text) => speech.speak(text, { force: true })}
-      />
-      <ChatInput
-        value={input}
-        onChange={setInput}
-        onSend={handleSend}
-        isLoading={isLoading}
-        isRecording={voice.isRecording}
-        isTranscribing={voice.isTranscribing}
-        recordingSeconds={voice.recordingSeconds}
-        micError={voice.micError}
-        lastVoiceLatency={lastVoiceLatency}
-        onStartRecording={() => {
-          speech.stop();
-          voice.startRecording();
+        onNewChat={handleNewChat}
+        onToggleHistory={() => {
+          if (activeSection === 'talk') {
+            setVoiceHistoryOpen((prev) => !prev);
+          } else {
+            setChatHistoryOpen((prev) => !prev);
+          }
         }}
-        onStopRecording={voice.stopRecording}
+        historyCount={
+          activeSection === 'talk' ? voiceHistoryList.length : chatHistoryList.length
+        }
       />
-      <MemoryDrawer isOpen={memoryOpen} onClose={() => setMemoryOpen(false)} />
-      <SettingsDrawer
-        isOpen={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        settings={settings}
-        onUpdateSettings={updateSettings}
-        availableVoices={speech.availableVoices}
-        onPreviewVoice={(opts) => speech.previewVoice(opts)}
-        isElectron={isElectron}
-        onClearHistory={handleClearAllHistory}
+
+      {activeSection === 'talk' && (
+        <TalkView
+          messages={voiceMessages}
+          isLoading={isLoading}
+          error={error}
+          onDismissError={() => setError(null)}
+          onSpeakMessage={(text) => speech.speak(text, { force: true })}
+          conversations={voiceHistoryList}
+          activeConversationId={voiceConversationId}
+          historyOpen={voiceHistoryOpen}
+          onToggleHistory={() => setVoiceHistoryOpen((prev) => !prev)}
+          onSelectConversation={(id) => {
+            setVoiceConversationId(id);
+            saveStorageId(VOICE_CONVERSATION_KEY, id);
+            setVoiceHistoryOpen(false);
+          }}
+          isRecording={voice.isRecording}
+          isTranscribing={voice.isTranscribing}
+          isSpeaking={speech.isSpeaking}
+          voiceLevel={voiceLevel}
+          recordingSeconds={voice.recordingSeconds}
+          micError={voice.micError}
+          lastVoiceLatency={lastVoiceLatency}
+          onStartRecording={() => {
+            speech.stop();
+            voice.startRecording();
+          }}
+          onStopRecording={voice.stopRecording}
+        />
+      )}
+
+      {activeSection === 'chat' && (
+        <>
+          <div className="border-b border-[#2d1b21] px-5 py-4">
+            <h2 className="m-0 text-base font-semibold text-[#f5eded]">Chat</h2>
+            <p className="m-0 mt-0.5 text-xs text-[#b89ea4]">
+              Text conversations with Quixi
+            </p>
+          </div>
+          <ConversationHistoryBar
+            historyLabel="Chat History"
+            modalOnly
+            conversations={chatHistoryList}
+            activeId={chatConversationId}
+            historyOpen={chatHistoryOpen}
+            onToggleHistory={() => setChatHistoryOpen((prev) => !prev)}
+            onSelectConversation={(id) => {
+              setChatConversationId(id);
+              saveStorageId(CHAT_CONVERSATION_KEY, id);
+              setChatHistoryOpen(false);
+            }}
+          />
+          <MessageList
+            messages={chatMessages}
+            isLoading={isLoading}
+            error={error}
+            onDismissError={() => setError(null)}
+            onSelectPrompt={handleSend}
+            onSpeakMessage={(text) => speech.speak(text, { force: true })}
+          />
+          <ChatInput
+            value={input}
+            onChange={setInput}
+            onSend={handleSend}
+            isLoading={isLoading}
+            isRecording={voice.isRecording}
+            isTranscribing={voice.isTranscribing}
+            recordingSeconds={voice.recordingSeconds}
+            micError={voice.micError}
+            lastVoiceLatency={lastVoiceLatency}
+            onStartRecording={() => {
+              speech.stop();
+              voice.startRecording();
+            }}
+            onStopRecording={voice.stopRecording}
+          />
+        </>
+      )}
+
+      {activeSection === 'reminders' && <RemindersView />}
+
+      {activeSection === 'memory' && (
+        <MemoryDrawer
+          isOpen
+          inline
+          onClose={() => setActiveSection('chat')}
+        />
+      )}
+
+      {activeSection === 'settings' && (
+        <SettingsDrawer
+          isOpen
+          inline
+          onClose={() => setActiveSection('chat')}
+          settings={settings}
+          onUpdateSettings={updateSettings}
+          availableVoices={speech.availableVoices}
+          onPreviewVoice={(voiceOrConfig, maybeConfig) => {
+            const overrideConfig =
+              typeof voiceOrConfig === 'object' && voiceOrConfig !== null
+                ? voiceOrConfig
+                : { ...(maybeConfig || {}), voiceName: voiceOrConfig };
+            return speech.speak('Hi Boss! How are you doing?', {
+              force: true,
+              overrideConfig,
+            });
+          }}
+          onClearHistory={handleClearAllHistory}
+          isElectron={isElectron}
+        />
+      )}
+
+      <FloatingNavPill
+        activeSection={activeSection}
+        onSelectSection={(sec) => setActiveSection(sec)}
       />
     </div>
   );

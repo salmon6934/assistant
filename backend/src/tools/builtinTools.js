@@ -62,8 +62,39 @@ export const getCurrentDatetimeTool = {
   },
 };
 
+export const setPrivacyModeTool = {
+  name: 'set_privacy_mode',
+  description:
+    'Enables or disables Quixi Privacy Mode (mutes background wake-word listening and microphone capture).',
+  permissionLevel: 'action',
+  requiresConfirmation: false,
+  parameters: {
+    type: 'object',
+    properties: {
+      enabled: {
+        type: 'boolean',
+        description: 'True to enable privacy mode (mute mic), false to disable it.',
+      },
+    },
+    required: ['enabled'],
+    additionalProperties: false,
+  },
+  async execute({ enabled }) {
+    const next = Boolean(enabled);
+    return {
+      ok: true,
+      privacyMode: next,
+      clientAction: { privacyMode: next },
+      message: next
+        ? 'Privacy mode enabled. Microphone muted.'
+        : 'Privacy mode disabled. Microphone active.',
+    };
+  },
+};
+
 export function registerBuiltinTools(registry) {
   registry.register(getCurrentDatetimeTool);
+  registry.register(setPrivacyModeTool);
   registry.register(openApplicationTool);
   registry.register(playYoutubeVideoTool);
   registry.register(playSpotifySongTool);

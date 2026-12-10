@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import express, { Router } from 'express';
 import { getSttStatus, transcribeAudioBuffer } from '../voice/sttService.js';
 import { listInstalledVoices, prewarmTtsCache, streamSpeechToResponse } from '../voice/ttsService.js';
+import { installVoiceEngine } from '../voice/voicePaths.js';
+import { stopVoiceWorker } from '../voice/pythonWorker.js';
 import { conversationManager } from '../assistant/conversationManager.js';
 import { memoryService } from '../memory/memoryService.js';
 import { runAssistantTurn } from '../assistant/agentRunner.js';
@@ -19,6 +21,19 @@ router.get('/status', (_req, res) => {
       ready: process.platform === 'win32',
     },
   });
+});
+
+router.post('/setup', async (_req, res, next) => {
+  try {
+    const result = await installVoiceEngine();
+    stopVoiceWorker();
+    res.json({
+      ...result,
+      stt: getSttStatus(),
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 router.post(
@@ -125,6 +140,7 @@ router.post(
             provider: assistantResult.provider,
             model: assistantResult.model,
             toolsUsed: assistantResult.toolsUsed || [],
+            channel: 'voice',
           }
         );
       }
@@ -135,6 +151,7 @@ router.post(
         reply: assistantResult.content,
         expectsFollowUp: Boolean(assistantResult.expectsFollowUp),
         responseStatus: assistantResult.responseStatus || 'answered',
+        clientAction: assistantResult.clientAction || null,
         provider: assistantResult.provider,
         model: assistantResult.model,
         toolsUsed: assistantResult.toolsUsed || [],
@@ -163,12 +180,13 @@ router.get('/tts/voices', async (_req, res, next) => {
 
 router.post('/tts/prewarm', async (req, res, next) => {
   try {
-    const { voice, rate, volume, userName, clear = false } = req.body ?? {};
+    const { voice, rate, volume, userName, phrases = [], clear = false } = req.body ?? {};
     const stats = await prewarmTtsCache({
       voice,
       rate,
       volume,
       userName,
+      phrases,
       clear: Boolean(clear),
     });
     res.json(stats);

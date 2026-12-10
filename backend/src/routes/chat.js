@@ -9,8 +9,10 @@ const router = Router();
 
 router.get('/conversations', (req, res) => {
   const limit = Number(req.query.limit) || 30;
+  const channel =
+    req.query.channel === 'voice' || req.query.channel === 'chat' ? req.query.channel : null;
   res.json({
-    conversations: conversationManager.listConversations(limit),
+    conversations: conversationManager.listConversations({ limit, channel }),
   });
 });
 
@@ -30,6 +32,7 @@ router.get('/:conversationId', (req, res) => {
 router.post('/', validateChatRequest, async (req, res, next) => {
   try {
     const { message, conversationId, provider: requestedProvider, userName } = req.validatedBody;
+    const channel = req.body?.channel === 'voice' ? 'voice' : 'chat';
     const activeConversationId = conversationId || crypto.randomUUID();
     const preferredName = userName || req.headers['x-user-name'];
 
@@ -63,6 +66,7 @@ router.post('/', validateChatRequest, async (req, res, next) => {
         provider: result.provider,
         model: result.model,
         toolsUsed: result.toolsUsed || [],
+        channel,
       });
     }
 
@@ -71,6 +75,7 @@ router.post('/', validateChatRequest, async (req, res, next) => {
       reply: result.content,
       expectsFollowUp: Boolean(result.expectsFollowUp),
       responseStatus: result.responseStatus || 'answered',
+      clientAction: result.clientAction || null,
       provider: result.provider,
       model: result.model,
       usage: result.usage,

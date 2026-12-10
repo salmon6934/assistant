@@ -8,6 +8,7 @@ export const DEFAULT_APP_SETTINGS = {
   greetingEnabled: true,
   launchAtLogin: false,
   backgroundMode: true,
+  autoSendChatVoice: false,
   spokenResponsesEnabled: true,
   autoSpeechPlayback: true,
   voiceName: '',

@@ -1,11 +1,57 @@
 import asyncio
 import base64
+import gc
+import io
 import json
+import os
 import sys
+import threading
+import time
+import wave
 import edge_tts
+import numpy as np
 from faster_whisper import WhisperModel
 
 _models: dict[str, WhisperModel] = {}
+_kokoro = None
+_kokoro_lock = threading.Lock()
+_kokoro_last_used = 0.0
+_kokoro_sleep_timer: threading.Timer | None = None
+KOKORO_IDLE_TTL_SECONDS = 600.0
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+KOKORO_MODEL_PATH = os.path.join(BASE_DIR, "models", "kokoro", "kokoro-v1.0.int8.onnx")
+KOKORO_VOICES_PATH = os.path.join(BASE_DIR, "models", "kokoro", "voices-v1.0.bin")
+
+
+def _schedule_kokoro_sleep(ttl_seconds: float = KOKORO_IDLE_TTL_SECONDS) -> None:
+    global _kokoro_sleep_timer
+    if _kokoro_sleep_timer is not None:
+        _kokoro_sleep_timer.cancel()
+        _kokoro_sleep_timer = None
+
+    def _sleep_if_idle() -> None:
+        global _kokoro, _kokoro_sleep_timer
+        with _kokoro_lock:
+            if _kokoro is not None and (time.monotonic() - _kokoro_last_used) >= ttl_seconds:
+                _kokoro = None
+                _kokoro_sleep_timer = None
+                gc.collect()
+
+    timer = threading.Timer(ttl_seconds, _sleep_if_idle)
+    timer.daemon = True
+    timer.start()
+    _kokoro_sleep_timer = timer
+
+
+def get_kokoro(ttl_seconds: float = KOKORO_IDLE_TTL_SECONDS):
+    global _kokoro, _kokoro_last_used
+    with _kokoro_lock:
+        if _kokoro is None:
+            from kokoro_onnx import Kokoro
+            _kokoro = Kokoro(KOKORO_MODEL_PATH, KOKORO_VOICES_PATH)
+        _kokoro_last_used = time.monotonic()
+        _schedule_kokoro_sleep(ttl_seconds)
+        return _kokoro
 
 
 def get_whisper_model(model_name: str) -> WhisperModel:
@@ -40,7 +86,16 @@ def handle_stt(req: dict) -> dict:
         vad_filter=True,
         initial_prompt=initial_prompt,
     )
-    text = " ".join(seg.text.strip() for seg in segments if seg.text and seg.text.strip()).strip()
+    kept_texts = []
+    for seg in segments:
+        if model_name == "tiny.en":
+            if getattr(seg, "no_speech_prob", 0.0) > 0.55:
+                continue
+            if getattr(seg, "avg_logprob", 0.0) < -0.95:
+                continue
+        if seg.text and seg.text.strip():
+            kept_texts.append(seg.text.strip())
+    text = " ".join(kept_texts).strip()
     return {
         "text": text,
         "language": getattr(info, "language", "en") or "en",
@@ -74,6 +129,40 @@ async def handle_tts_edge_stream(loop_req: dict, req_id: str | None) -> dict:
     return {"streamed": True}
 
 
+def handle_tts_kokoro(req: dict) -> dict:
+    voice = req.get("voice") or "af_bella"
+    rate_int = max(-10, min(10, int(req.get("rate", 1))))
+    speed = max(0.6, min(1.5, 1.0 + rate_int * 0.04))
+    vol_int = max(0, min(100, int(req.get("volume", 100))))
+    lang = "en-gb" if voice.startswith(("bf_", "bm_")) else "en-us"
+    ttl = float(req.get("idle_ttl_seconds") or KOKORO_IDLE_TTL_SECONDS)
+
+    kokoro = get_kokoro(ttl)
+    samples, sr = kokoro.create(req["text"], voice=voice, speed=speed, lang=lang)
+    with _kokoro_lock:
+        global _kokoro_last_used
+        _kokoro_last_used = time.monotonic()
+        _schedule_kokoro_sleep(ttl)
+    if vol_int < 100:
+        samples = samples * (vol_int / 100.0)
+    pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype(np.int16)
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(pcm.tobytes())
+
+    return {"audio_b64": base64.b64encode(buf.getvalue()).decode("ascii")}
+
+
+def handle_warmup_kokoro(req: dict) -> dict:
+    ttl = float(req.get("idle_ttl_seconds") or KOKORO_IDLE_TTL_SECONDS)
+    get_kokoro(ttl)
+    return {"warmed": True, "idleTtlSeconds": ttl}
+
+
 def main() -> None:
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
@@ -97,6 +186,12 @@ def main() -> None:
                 result = loop.run_until_complete(handle_tts_edge(req))
             elif op == "tts_edge_stream":
                 result = loop.run_until_complete(handle_tts_edge_stream(req, req_id))
+            elif op == "tts_kokoro":
+                result = handle_tts_kokoro(req)
+            elif op == "warmup_kokoro":
+                result = handle_warmup_kokoro(req)
+            elif op == "kokoro_status":
+                result = {"loaded": _kokoro is not None}
             elif op == "ping":
                 result = {"pong": True}
             else:

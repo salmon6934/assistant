@@ -33,6 +33,7 @@ function parseTaskRow(row) {
     description: row.description,
     status: row.status,
     dueAt: row.due_at,
+    remindedAt: row.reminded_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     completedAt: row.completed_at,
@@ -201,6 +202,38 @@ export class ProductivityService {
 
     const updated = db.prepare('SELECT * FROM tasks WHERE id = ?').get(target.id);
     return parseTaskRow(updated);
+  }
+
+  pollDueReminders(nowIso = new Date().toISOString()) {
+    const db = this.dbProvider();
+    db.exec('BEGIN IMMEDIATE;');
+    try {
+      const rows = db
+        .prepare(
+          `SELECT * FROM tasks
+           WHERE status = 'pending'
+             AND due_at IS NOT NULL
+             AND reminded_at IS NULL
+             AND due_at <= ?
+           ORDER BY due_at ASC
+           LIMIT 10`
+        )
+        .all(nowIso);
+
+      if (rows.length > 0) {
+        const markStmt = db.prepare(
+          'UPDATE tasks SET reminded_at = ?, updated_at = ? WHERE id = ?'
+        );
+        for (const row of rows) {
+          markStmt.run(nowIso, nowIso, row.id);
+        }
+      }
+      db.exec('COMMIT;');
+      return rows.map((r) => parseTaskRow({ ...r, reminded_at: nowIso }));
+    } catch (err) {
+      db.exec('ROLLBACK;');
+      throw err;
+    }
   }
 }
 

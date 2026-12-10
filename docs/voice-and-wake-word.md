@@ -7,9 +7,9 @@ Quixi supports hands-free wake-word activation, global shortcut listening, push-
 ## 1. Wake Word (`"Quixi"` / `"Hey Quixi"` / `"OK Quixi"`)
 
 - **Always-ready background listener** (`desktop/overlay.html`):
-  - Uses a lightweight `AudioContext` + `AnalyserNode` polling mic RMS volume every `100ms` (~0% idle CPU; Whisper is **not** called during silence).
-  - **Noise filtering**: Requires **2 consecutive `100ms` frames (`200ms+`)** above `SPEECH_RMS_THRESHOLD = 0.018` before capturing a short clip.
-  - Sends the clip to `POST /api/voice/transcribe?model=tiny.en` for fast wake-word detection, matching `"Quixi"`, `"Hey Quixi"`, `"OK Quixi"`, and common phonetic variants (`quixy`, `quicksy`, `quick see`, etc.).
+  - Uses a lightweight `AudioContext` + `AnalyserNode` polling mic RMS volume every `100ms` (~0% idle CPU; Whisper is **not** called during silence) with the `108×108` crimson `AsciiOrb` and chunked floating spoken captions (`4–5` words synced to playback).
+  - **Speaker echo & noise filtering**: Requests `echoCancellation: true`, `noiseSuppression: true`, and `autoGainControl: true` on `getUserMedia()`, requires **`250ms+`** of speech above `SPEECH_RMS_THRESHOLD = 0.025`, and discards `tiny.en` wake segments with `no_speech_prob > 0.55` or `avg_logprob < -0.95` in `voice/voice_worker.py` (with an empty `--prompt` on `tiny.en` to prevent wake hallucinations).
+  - **Wake-word matching**: Allows bare wake only on close matches (`quixi`, `quixy`, `quixey`, `quixie`), while requiring `"Hey"` / `"OK"` before looser aliases (`quicksy`, `kwiksy`, `pixie`, `dixie`, `fixie`, `quickie`, `quick see`, `quick say`, etc.).
 - **Two ways to speak**:
   - **Single breath**: *"Hey Quixi, open Discord"* → executes immediately.
   - **Pause after wake word**: *"Hey Quixi"* → Quixi replies *"Yes Boss?"* (using your configured name), shows the animated top-of-screen listening pill, and records your command with a **`1s` silence-stop** threshold.
@@ -41,7 +41,12 @@ Quixi supports hands-free wake-word activation, global shortcut listening, push-
 - **Primary (Online Neural Streaming)**: **`edge-tts`** via the persistent Python worker (`voice/voice_worker.py`, `tts_edge_stream`), defaulting to **`en-US-AvaMultilingualNeural`** with 8 curated neural voices (`Aria`, `Jenny`, `Andrew`, `Guy`, `Sonia`, `Neerja`, `Prabhat`). Audio chunks stream directly over `GET /api/voice/tts` so playback starts on the first MP3 chunk without temp files.
 - **Voice-Scoped In-Memory Cache & Prewarm**:
   - Caches short phrases (≤`220` chars, up to `80` LRU entries) in RAM keyed by `voice|rate|volume|text` (`X-TTS-Cache: HIT` in `0ms`).
-  - Prewarms `"Yes <userName>?"` at startup (`POST /api/voice/tts/prewarm`) and clears/re-caches only when the selected `voiceName` changes in Settings.
-- **Natural End-of-Reply Addressing**: System prompt places your configured `userName` at the end of replies (e.g., `"It is 3:40 AM, Boss."`) with natural comma pacing preserved.
-- **Offline Fallback**: Automatically falls back to **Windows Speech (`System.Speech` via `voice/tts_speak.ps1`)** using SSML `<break time="150ms"/>` for natural comma pacing whenever offline or when a Windows SAPI5 voice is chosen.
+  - Prewarms `"Yes <userName>?"` plus all `10` start and `10` stop greetings at startup (`POST /api/voice/tts/prewarm`) and clears/re-caches only when `voiceName` changes in Settings (`before-quit` allows up to `7s` so exit greetings finish cleanly).
+  - **Resource footprint:** `0 bytes` disk, `0%` idle CPU, `~11 KB` per phrase (`<1 MB` typical, capped at roughly `2–6 MB` worst-case).
+- **Plain-Text & End-of-Reply Addressing**: System prompt enforces plain text without URLs or markdown (`**bold**`), places `userName` at the end of replies with natural comma pacing, and TTS sanitizers strip any URLs or markdown symbols.
+- **Voice-Activated Privacy Mode**: Saying *"Hey Quixi, turn on privacy mode"* (or via `set_privacy_mode`) mutes the mic immediately.
+- **Local Neural (`kokoro-onnx` `int8`)**:
+  - Bundled `kokoro-v1.0.int8.onnx` (`88.1 MB`) + `voices-v1.0.bin` (`26.9 MB`) in `voice/models/kokoro/`, exposing 8 voices (`af_bella`, `af_heart`, `af_nicole`, `af_sky`, `am_adam`, `am_michael`, `bf_emma`, `bm_george`) plus 8 pre-rendered instant preview WAVs (`voice/models/kokoro/previews/`).
+  - **10-minute keep-warm lifecycle (`voice_worker.py`)**: Warms up on app launch, stays warm (`~669ms` synthesis, `381 MB` Python RSS) for `10` minutes (`KOKORO_IDLE_TTL_SECONDS = 600`), unloads (`_kokoro = None; gc.collect()`) after `10` minutes of inactivity, and re-warms automatically on the next call.
+- **Offline Fallback**: Automatically falls back to **Kokoro (`af_bella`)** when Edge TTS is unreachable, and then to **Windows Speech (`System.Speech` via `voice/tts_speak.ps1`)** if needed.
 - **Web Speech**: Browser `SpeechSynthesis` voices are also supported when selected in Settings.

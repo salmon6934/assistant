@@ -1,20 +1,18 @@
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import ffmpegPath from 'ffmpeg-static';
 import { listAllowedApps } from '../tools/apps/allowlist.js';
 import { runVoiceWorkerOp } from './pythonWorker.js';
+import { VOICE_DIR, resolveVoicePythonExe } from './voicePaths.js';
 
 const execFileAsync = promisify(execFile);
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(__dirname, '../../..');
-const VOICE_DIR = path.join(REPO_ROOT, 'voice');
-const VOICE_TMP_DIR = path.join(VOICE_DIR, 'tmp');
-const PYTHON_EXE = path.join(VOICE_DIR, '.venv', 'Scripts', 'python.exe');
+const VOICE_TMP_DIR = path.join(os.tmpdir(), 'quixi-voice');
 const STT_SCRIPT = path.join(VOICE_DIR, 'stt_transcribe.py');
 
 const MAX_AUDIO_BYTES = 15 * 1024 * 1024; // 15 MB
@@ -33,7 +31,7 @@ export function getSttStatus() {
   return {
     engine: 'faster-whisper',
     model: process.env.WHISPER_MODEL || 'base.en',
-    pythonReady: fs.existsSync(PYTHON_EXE),
+    pythonReady: Boolean(resolveVoicePythonExe()),
     scriptReady: fs.existsSync(STT_SCRIPT),
   };
 }
@@ -53,8 +51,9 @@ function buildInitialPrompt() {
 }
 
 export async function transcribeAudioFile(filePath, { model = process.env.WHISPER_MODEL || 'base.en' } = {}) {
-  if (!fs.existsSync(PYTHON_EXE)) {
-    const err = new Error('Local Whisper Python environment is not installed at voice/.venv.');
+  const pythonExe = resolveVoicePythonExe();
+  if (!pythonExe) {
+    const err = new Error('Local Whisper Python environment is not installed. Run Setup Voice Engine in Settings → Voice.');
     err.code = 'STT_NOT_CONFIGURED';
     err.statusCode = 503;
     throw err;
@@ -68,7 +67,7 @@ export async function transcribeAudioFile(filePath, { model = process.env.WHISPE
   const wavPath = path.join(VOICE_TMP_DIR, `${crypto.randomUUID()}.wav`);
   try {
     await convertToWhisperWav(filePath, wavPath);
-    const initialPrompt = buildInitialPrompt();
+    const initialPrompt = model === 'tiny.en' ? '' : buildInitialPrompt();
 
     let parsed;
     try {
@@ -83,7 +82,7 @@ export async function transcribeAudioFile(filePath, { model = process.env.WHISPE
       );
     } catch {
       const { stdout } = await execFileAsync(
-        PYTHON_EXE,
+        pythonExe,
         [STT_SCRIPT, wavPath, '--model', model, '--prompt', initialPrompt],
         {
           cwd: VOICE_DIR,

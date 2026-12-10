@@ -51,3 +51,7 @@ backend/src/tools/apps/apps.json
 # Voice virtual environment & temp audio
 voice/.venv/
 voice/tmp/
+
+# Local Kokoro TTS model binaries & temporary samples
+voice/models/
+voice/tts_samples/

@@ -1,18 +1,19 @@
 # Settings & Personalization
 
-Open **Settings** from the gear icon in the chat header (or manage background toggles from the system tray menu). Changes take effect immediately and persist across restarts.
+Open **Settings** from the floating navigation pill (or manage background toggles from the system tray menu). Changes take effect immediately and persist across restarts.
 
 ---
 
 ## 1. General
 
-- **What would you like to be called?**: Defaults to **`Boss`**. Quixi uses this name in conversations, startup/quit greetings, and wake-word prompts (`"Yes Boss?"`).
-- **Theme**: **Light**, **Dark**, or **System** (follows Windows color scheme automatically).
+- **What would you like to be called?**: Defaults to **`Boss`**. Quixi uses this name at the end of replies, in startup/quit greetings, and wake-word prompts (`"Yes Boss?"`).
+- **Theme**: **Light**, **Dark** (black & crimson/ruby red), or **System** (follows Windows color scheme automatically).
 - **Startup & quit greetings**: Toggle randomized voice greetings on launch and exit.
+- **Automatically send voice messages in chat section**: When off (default), holding Spacebar or clicking the mic in **Chat** transcribes into the input box; when on, it sends immediately as text.
 - **Start with Windows** *(Electron)*: Registers Quixi to launch minimized in the system tray when you log in (`app.setLoginItemSettings`).
 - **API Keys & AI Provider**:
-  - Choose **Default LLM Provider** (`Groq` or `Gemini`).
-  - Enter **Groq API Key**, **Gemini API Key**, and optional **Spotify Client ID (PKCE)** directly in the UI — stored in SQLite (`app_settings`) so you never need to edit `.env` files manually.
+  - Choose **Default LLM Provider** (`Groq`, `FreeModel`, or `Gemini`).
+  - Enter **Groq API Key**, **FreeModel API Key**, **Gemini API Key**, and optional **Spotify Client ID (PKCE)** directly in the UI — stored in SQLite (`app_settings`) so you never need to edit `.env` files manually.
 
 ---
 
@@ -37,5 +38,5 @@ Open **Settings** from the gear icon in the chat header (or manage background to
 
 ## 4. Privacy
 
-- **Privacy mode (Mute mic)** *(Electron)*: Immediately releases the microphone hardware stream, pauses wake-word detection, and blocks `Ctrl+Shift+Space` mic capture (also toggleable from the header and system tray).
+- **Privacy mode (Mute mic)** *(Electron)*: Immediately releases the microphone hardware stream, pauses wake-word detection, and blocks `Ctrl+Shift+Space` mic capture (also toggleable from the header, system tray, or by voice via *"turn on privacy mode"*).
 - **Clear conversation history**: Permanently deletes all locally stored conversations and messages from SQLite (`DELETE /api/chat/conversations/all`).

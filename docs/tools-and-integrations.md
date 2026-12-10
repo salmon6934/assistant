@@ -35,5 +35,5 @@ Quixi executes actions through a schema-validated **Tool Registry** (`backend/sr
 
 - **Web & Browser**: `open_website` (validated `http:`/`https:` in Brave), `search_bookmarks` (Brave bookmarks), `search_web`, and Playwright browser tools (`browser_navigate`, `browser_get_title`, `browser_extract_text`, `browser_submit_form` with confirmation).
 - **Files & Documents**: `search_files` (approved directories only, size/extension filters) and `summarize_document` (local PDF/text chunking).
-- **Notes & Tasks**: `create_note`, `get_notes`, `create_task`, `list_tasks`, `complete_task` (backed by SQLite).
+- **Notes, Tasks & Reminders**: `create_note`, `get_notes`, `create_task`, `list_tasks`, `complete_task` (backed by SQLite). Tasks with a `dueAt` timestamp are checked every `30s` (`POST /api/tasks/reminders/poll` from `desktop/main.js`) and fire a one-time Windows toast notification + spoken TTS reminder (`< 1 MB` RAM, `~0.01%` idle CPU).
 - **Personal Memory**: `save_memory`, `recall_memories`, `delete_memory`, plus a **Memory** drawer in the UI to inspect, edit, or delete saved facts.

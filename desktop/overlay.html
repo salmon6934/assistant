@@ -24,28 +24,23 @@
 
     .wrap {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: center;
       width: 100%;
       height: 100%;
-      padding: 6px 10px;
+      padding: 6px 12px 0;
     }
 
     .pill {
       display: flex;
+      flex-direction: column;
       align-items: center;
-      gap: 10px;
+      gap: 6px;
       width: 100%;
-      height: 48px;
-      padding: 0 16px;
-      border-radius: 9999px;
-      background: rgba(11, 14, 20, 0.94);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-      color: #eef2f7;
-      transform: translateY(-72px) scale(0.96);
+      color: #f5eded;
+      transform: translateY(-24px) scale(0.94);
       opacity: 0;
-      transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease, border-color 180ms ease;
+      transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
       will-change: transform, opacity;
     }
 
@@ -62,136 +57,219 @@
       }
     }
 
-    .pill[data-phase='thinking'] {
-      border-color: rgba(251, 191, 36, 0.4);
+    .orb-wrap {
+      position: relative;
+      width: 108px;
+      height: 108px;
+      flex: none;
     }
 
-    .pill[data-phase='speaking'] {
-      border-color: rgba(52, 211, 153, 0.4);
+    #orb-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
     }
 
-    .pill[data-phase='privacy'] {
-      border-color: rgba(248, 113, 113, 0.45);
-    }
-
-    .dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 9999px;
-      flex-shrink: 0;
-      background: #38bdf8;
-      animation: pulse 1.3s ease-in-out infinite;
-    }
-
-    .pill[data-phase='thinking'] .dot {
-      background: #fbbf24;
-    }
-
-    .pill[data-phase='speaking'] .dot {
-      background: #34d399;
-    }
-
-    .pill[data-phase='privacy'] .dot {
-      background: #f87171;
-      animation: none;
-    }
-
-    .text {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-      flex: 1;
-    }
-
-    .title {
+    .caption {
+      max-width: 388px;
+      min-height: 20px;
+      text-align: center;
       font-size: 13px;
-      font-weight: 600;
-      line-height: 1.2;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      font-weight: 500;
+      line-height: 1.35;
+      letter-spacing: -0.01em;
+      color: #f5eded;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.96), 0 0 18px rgba(0, 0, 0, 0.85);
+      transition: opacity 140ms ease;
     }
 
-    .sub {
-      font-size: 11px;
-      color: #9aa7bd;
-      line-height: 1.2;
-      margin-top: 2px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .bars {
-      display: flex;
-      align-items: center;
-      gap: 3px;
-      height: 18px;
-      flex-shrink: 0;
-    }
-
-    .bar {
-      width: 3px;
-      height: 6px;
-      border-radius: 9999px;
-      background: #38bdf8;
-      transition: height 80ms ease;
-    }
-
-    .pill[data-phase='thinking'] .bar {
-      background: #fbbf24;
-    }
-
-    .pill[data-phase='speaking'] .bar {
-      background: #34d399;
-    }
-
-    .pill[data-phase='privacy'] .bars {
-      display: none;
-    }
-
-    @keyframes pulse {
-
-      0%,
-      100% {
-        transform: scale(1);
-        opacity: 1;
-      }
-
-      50% {
-        transform: scale(1.28);
-        opacity: 0.65;
-      }
+    .pill[data-phase='privacy'] .orb-wrap {
+      opacity: 0.45;
     }
   </style>
 </head>
 
 <body>
   <div class="wrap">
-    <div class="pill" id="pill" data-phase="listening">
-      <span class="dot"></span>
-      <div class="text">
-        <span class="title" id="title">Quixi is listening...</span>
-        <span class="sub" id="sub">Speak your command</span>
+    <div class="pill" id="pill" data-phase="idle">
+      <div class="orb-wrap" aria-hidden="true">
+        <canvas id="orb-canvas"></canvas>
       </div>
-      <div class="bars" id="bars" aria-hidden="true">
-        <span class="bar"></span>
-        <span class="bar"></span>
-        <span class="bar"></span>
-        <span class="bar"></span>
-      </div>
+      <div class="caption" id="caption">Quixi is listening...</div>
     </div>
   </div>
   <script>
     const desktop = window.assistantDesktop;
     const pill = document.getElementById('pill');
-    const titleEl = document.getElementById('title');
-    const subEl = document.getElementById('sub');
-    const bars = Array.from(document.querySelectorAll('.bar'));
+    const captionEl = document.getElementById('caption');
+    const orbCanvas = document.getElementById('orb-canvas');
+    const orbCtx = orbCanvas.getContext('2d');
+    const orbOff = document.createElement('canvas');
+    const orbOffCtx = orbOff.getContext('2d');
 
-    const WAKE_WORD_RE = /\b(?:(?:hey|hi|ok|okay|o\.?k\.?|and)[,\s]+)?(?:quixi|quixy|quixey|quickie|quicksy|quick\s*see|quick\s*c|quick\s*say|quixie|kwiksy|kicksy|creeksy|pixie|dixie|dixy|fixie)\b[,:\s]*/i;
+    const ORB_CHARSET = ' .:-=+*#%@';
+    const ORB_COLOR = '#e05a68';
+    const ORB_FONT_SIZE = 4.6;
+    const ORB_FONT_FAMILY = 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace';
+    const ORB_TARGETS = {
+      idle: [1.0, 0.0, 0.0, 0.0, 0.0, 0.1],
+      listening: [0.5, 1.0, 1.0, 0.0, 0.0, 0.1],
+      thinking: [0.6, 0.0, 0.0, 0.0, 1.0, 0.3],
+      speaking: [0.4, 1.0, 0.0, 1.0, 0.0, 0.16],
+      privacy: [0.2, 0.0, 0.0, 0.0, 0.0, 0.02],
+    };
+    const ORB_W = ORB_TARGETS.idle.slice();
+    let orbPhase = 'idle';
+    let orbTargetLevel = 0;
+    let orbLvl = 0;
+    let orbPhIn = 0, orbPhOut = 0, orbSpin = 0, orbBreath = 0, orbWob = 0, orbScan = 0, orbLight = 0, orbClock = 0;
+    let orbLast = 0, orbRaf = 0, orbW = 108, orbH = 108, orbDpr = 1, orbCw = 3, orbCh = 5.2;
+    let orbBlurOK = false;
+    try {
+      orbCtx.filter = 'blur(2px)';
+      orbBlurOK = orbCtx.filter === 'blur(2px)';
+      orbCtx.filter = 'none';
+    } catch { }
+
+    function orbHash(i, j, k) {
+      let x = (i * 73856093) ^ (j * 19349663) ^ (k * 83492791);
+      x = Math.imul(x ^ (x >>> 13), 1274126177);
+      return (x ^ (x >>> 16)) >>> 0;
+    }
+
+    function initOrbCanvas() {
+      const r = orbCanvas.parentElement.getBoundingClientRect();
+      orbDpr = Math.min(window.devicePixelRatio || 1, 2);
+      orbW = Math.max(1, Math.round(r.width || 108));
+      orbH = Math.max(1, Math.round(r.height || 108));
+      for (const c of [orbCanvas, orbOff]) {
+        c.width = orbW * orbDpr;
+        c.height = orbH * orbDpr;
+      }
+      orbOffCtx.font = `${ORB_FONT_SIZE * orbDpr}px ${ORB_FONT_FAMILY}`;
+      orbCw = orbOffCtx.measureText('M').width / orbDpr || ORB_FONT_SIZE * 0.6;
+      orbCh = ORB_FONT_SIZE * 1.12;
+    }
+    initOrbCanvas();
+
+    function drawOrbFrame(now) {
+      orbRaf = 0;
+      if (orbPhase === 'idle') return;
+      const dt = Math.min(0.05, (now - orbLast) / 1000 || 0.016);
+      orbLast = now;
+      orbClock += dt;
+
+      const T = ORB_TARGETS[orbPhase] || ORB_TARGETS.idle;
+      const k = 1 - Math.exp(-dt * 3.2);
+      for (let i = 0; i < ORB_W.length; i += 1) {
+        ORB_W[i] = ORB_W[i] + (T[i] - ORB_W[i]) * k;
+      }
+      const [bW, gW, inW, outW, scW, spW] = ORB_W;
+
+      const raw = Math.min(1, Math.max(0, orbTargetLevel));
+      orbLvl = orbLvl + (raw - orbLvl) * (raw > orbLvl ? 1 - Math.exp(-dt * 22) : 1 - Math.exp(-dt * 6));
+      const L = orbLvl * gW;
+
+      orbSpin += dt * spW;
+      orbBreath += dt * 1.35;
+      orbWob += dt * (1.2 + L * 2.5);
+      orbPhOut += dt * (2.6 + L * 5);
+      orbPhIn += dt * (2.2 + L * 4);
+      orbScan += dt * 0.55 * scW;
+      orbLight += dt * 0.12;
+
+      const nC = ORB_CHARSET.length - 1;
+      const scale = (1 + 0.032 * bW * Math.sin(orbBreath)) * (1 + 0.075 * L);
+      const R = Math.min(orbW, orbH) * 0.4 * scale;
+      let lx = Math.cos(light) * 0.45 - 0.2, ly = -0.5 + Math.sin(light) * 0.12, lz = 0.78;
+      const ll = Math.hypot(lx, ly, lz);
+      lx /= ll; ly /= ll; lz /= ll;
+      const cs = Math.cos(orbSpin * 2.2), sn = Math.sin(orbSpin * 2.2);
+      const scanY = -1.25 + (orbScan % 2.5);
+      const tick = Math.floor(orbClock * 12);
+
+      orbOffCtx.setTransform(1, 0, 0, 1, 0, 0);
+      orbOffCtx.clearRect(0, 0, orbOff.width, orbOff.height);
+      orbOffCtx.font = `${ORB_FONT_SIZE * orbDpr}px ${ORB_FONT_FAMILY}`;
+      orbOffCtx.textAlign = 'center';
+      orbOffCtx.textBaseline = 'middle';
+      orbOffCtx.fillStyle = ORB_COLOR;
+
+      const cols = Math.floor(orbW / orbCw), rows = Math.floor(orbH / orbCh);
+      const ox = (orbW - cols * orbCw) / 2, oy = (orbH - rows * orbCh) / 2;
+      const maxR = R * 1.06;
+
+      for (let j = 0; j < rows; j += 1) {
+        const py = oy + (j + 0.5) * orbCh - orbH / 2;
+        if (Math.abs(py) > maxR) continue;
+        for (let i = 0; i < cols; i += 1) {
+          const px = ox + (i + 0.5) * orbCw - orbW / 2;
+          let x = px / R, y = py / R;
+          const d = Math.hypot(x, y);
+          if (d > 1.06) continue;
+          const a = Math.atan2(y, x);
+          const edge = 1 + L * (0.026 * Math.sin(3 * a + orbWob) + 0.016 * Math.sin(5 * a - orbWob * 1.3));
+          if (d >= edge) continue;
+          x /= edge; y /= edge;
+          const nz = Math.sqrt(Math.max(0, 1 - x * x - y * y));
+
+          let b = 0.06 + 0.86 * Math.max(0, x * lx + y * ly + nz * lz);
+          const rx = x * cs + nz * sn, rz = -x * sn + nz * cs;
+          const lon = Math.atan2(rx, rz), lat = Math.asin(Math.max(-1, Math.min(1, y)));
+          b += 0.06 * Math.sin(lon * 2 + Math.sin(lat * 2) * 1.2) * Math.cos(lat);
+          const dd = Math.acos(Math.min(1, nz));
+          b += outW * (0.08 + 0.32 * L) * Math.sin(dd * 9 - orbPhOut) * nz;
+          b += inW * (0.06 + 0.26 * L) * Math.sin(dd * 9 + orbPhIn) * nz;
+          let scr = false;
+          if (scW > 0.02) {
+            const near = Math.exp(-Math.pow((y - scanY) / 0.13, 2)) * scW;
+            b += near * 0.38;
+            scr = near > 0.32;
+          }
+          b = Math.min(1, Math.max(0, b)) * Math.min(1, nz * 2.2 + 0.15);
+          const idx = Math.round(b * nC);
+          if (idx <= 0) continue;
+          let chr = ORB_CHARSET[idx];
+          if (scr && orbHash(i, j, tick) % 100 < 55) {
+            chr = ORB_CHARSET[1 + (orbHash(j, i, tick) % nC)];
+          }
+          orbOffCtx.globalAlpha = 0.28 + 0.72 * b;
+          orbOffCtx.fillText(chr, (px + orbW / 2) * orbDpr, (py + orbH / 2) * orbDpr);
+        }
+      }
+      orbOffCtx.globalAlpha = 1;
+
+      orbCtx.setTransform(1, 0, 0, 1, 0, 0);
+      orbCtx.clearRect(0, 0, orbCanvas.width, orbCanvas.height);
+      if (orbBlurOK) {
+        orbCtx.filter = `blur(${4 * orbDpr}px)`;
+        orbCtx.globalAlpha = Math.min(1, 0.55 * (1 + 0.6 * L));
+        orbCtx.drawImage(orbOff, 0, 0);
+        orbCtx.filter = 'none';
+        orbCtx.globalAlpha = 1;
+      }
+      orbCtx.drawImage(orbOff, 0, 0);
+      orbRaf = requestAnimationFrame(drawOrbFrame);
+    }
+
+    function ensureOrbLoop() {
+      if (orbPhase !== 'idle' && !orbRaf) {
+        orbLast = performance.now();
+        orbRaf = requestAnimationFrame(drawOrbFrame);
+      }
+    }
+
+    const WAKE_WORD_RE = /\b(?:(?:hey|hi|ok|okay|o\.?k\.?|and)[,\s]+(?:quixi|quixy|quixey|quixie|quicksy|kwiksy|quickie|quick\s*see|quick\s*c|quick\s*say|kicksy|creeksy|pixie|dixie|dixy|fixie)|(?:quixi|quixy|quixey|quixie))\b[,:\s]*/i;
     const CANCEL_PHRASE_RE = /^(?:no+|nope|nothing|do nothing|false alarm|never\s*mind|cancel|stop|ignore|ignore that|sorry|my bad|not you|dismiss|go back to sleep|shut up)[.!?,\s]*$/i;
-    const SPEECH_RMS_THRESHOLD = 0.018;
+    const PRIVACY_ON_RE = /\b(?:turn\s+on|enable|activate|enter|switch\s+to|start)\s+privacy(?:\s+mode)?\b/i;
+    const SPEECH_RMS_THRESHOLD = 0.025;
+    const MIC_AUDIO_CONSTRAINTS = {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    };
     const THINKING_PHRASES = [
       'Thinking...',
       'Pondering...',
@@ -232,31 +310,31 @@
 
     function applyState(state = {}) {
       const phase = state.phase || 'listening';
+      orbPhase = phase;
       if (phase === 'idle') {
         pill.classList.remove('visible');
+        if (orbRaf) {
+          cancelAnimationFrame(orbRaf);
+          orbRaf = 0;
+        }
         return;
       }
 
       pill.setAttribute('data-phase', phase);
       if (phase === 'listening') {
-        titleEl.textContent = state.title || 'Quixi is listening...';
-        subEl.textContent = state.subtitle || 'Speak your command';
+        captionEl.textContent = state.subtitle || state.title || 'Listening...';
       } else if (phase === 'thinking') {
-        titleEl.textContent = state.title || 'Quixi is thinking...';
-        subEl.textContent = state.subtitle || 'Processing your command';
+        captionEl.textContent = state.subtitle || 'Thinking...';
       } else if (phase === 'speaking') {
-        titleEl.textContent = state.title || 'Quixi';
-        subEl.textContent = state.subtitle || 'Speaking...';
+        if (typeof state.subtitle === 'string') {
+          captionEl.textContent = state.subtitle;
+        }
       } else if (phase === 'privacy') {
-        titleEl.textContent = 'Privacy mode active';
-        subEl.textContent = 'Microphone is muted';
+        captionEl.textContent = 'Privacy mode active · Mic muted';
       }
 
-      const level = Math.max(0, Math.min(1, Number(state.level ?? 0.35)));
-      bars.forEach((bar, idx) => {
-        const factor = [0.6, 1, 0.85, 0.55][idx % 4];
-        bar.style.height = Math.round(5 + level * 13 * factor) + 'px';
-      });
+      orbTargetLevel = Math.max(0, Math.min(1, Number(state.level ?? (phase === 'speaking' ? 0.65 : 0.35))));
+      ensureOrbLoop();
 
       if (!pill.classList.contains('visible')) {
         requestAnimationFrame(() => pill.classList.add('visible'));
@@ -279,14 +357,70 @@
       return '';
     }
 
+    function splitCaptionChunks(text) {
+      const clean = String(text || '').replace(/\s+/g, ' ').trim();
+      if (!clean) return [];
+      const words = clean.split(' ');
+      const chunks = [];
+      let current = [];
+      for (const word of words) {
+        current.push(word);
+        const endsPhrase = /[.!?,;:]$/.test(word);
+        if (current.length >= 5 || (endsPhrase && current.length >= 2)) {
+          chunks.push(current.join(' '));
+          current = [];
+        }
+      }
+      if (current.length > 0) chunks.push(current.join(' '));
+      return chunks;
+    }
+
+    function playAudioWithChunkedCaption(audio, fullText) {
+      const chunks = splitCaptionChunks(fullText);
+      const estSeconds = Math.max(1.2, String(fullText || '').length / 15);
+      let lastIdx = -1;
+      let timer = null;
+
+      const syncChunk = () => {
+        if (chunks.length === 0) return;
+        const dur =
+          Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : estSeconds;
+        const ratio = Math.max(0, Math.min(0.999, audio.currentTime / dur));
+        const idx = Math.min(chunks.length - 1, Math.floor(ratio * chunks.length));
+        if (idx !== lastIdx) {
+          lastIdx = idx;
+          captionEl.textContent = chunks[idx];
+        }
+      };
+
+      return new Promise((resolve) => {
+        const done = () => {
+          if (timer) clearInterval(timer);
+          resolve();
+        };
+        audio.addEventListener(
+          'playing',
+          () => {
+            syncChunk();
+            timer = setInterval(syncChunk, 80);
+          },
+          { once: true }
+        );
+        audio.addEventListener('ended', done, { once: true });
+        audio.addEventListener('error', done, { once: true });
+        audio.play().catch(done);
+      });
+    }
+
     async function playTts(text, { force = false } = {}) {
       if (!text || !text.trim()) return;
       if (!force && !settings.spokenResponsesEnabled) return;
+      const chunks = splitCaptionChunks(text);
       await desktop?.setOverlayState({
         phase: 'speaking',
         title: 'Quixi',
-        subtitle: text.slice(0, 60),
-        level: 0.6,
+        subtitle: '',
+        level: 0.65,
       });
       try {
         const voiceName = settings.voiceName || '';
@@ -301,11 +435,28 @@
           const mappedRate =
             rate >= 0 ? Number((1 + (rate / 10) * 1.0).toFixed(2)) : Number((1 + (rate / 10) * 0.5).toFixed(2));
           await new Promise((resolve) => {
-            const u = new SpeechSynthesisUtterance(String(text).replace(/,\s+/g, ' '));
+            const cleanUtterance = String(text)
+              .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+              .replace(/\bhttps?:\/\/\S+/gi, '')
+              .replace(/\bwww\.\S+/gi, '')
+              .replace(/[*_`~|>]/g, ' ')
+              .replace(/,\s+/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim();
+            const u = new SpeechSynthesisUtterance(cleanUtterance);
             if (matchedWeb) u.voice = matchedWeb;
             u.rate = mappedRate;
             u.pitch = Math.max(0.5, Math.min(2.0, pitch));
             u.volume = Math.max(0, Math.min(1, volume / 100));
+            u.onstart = () => {
+              if (chunks[0]) captionEl.textContent = chunks[0];
+            };
+            u.onboundary = (ev) => {
+              if (chunks.length === 0 || !cleanUtterance.length) return;
+              const ratio = Math.min(0.999, (ev.charIndex || 0) / cleanUtterance.length);
+              const idx = Math.min(chunks.length - 1, Math.floor(ratio * chunks.length));
+              captionEl.textContent = chunks[idx];
+            };
             u.onend = () => resolve();
             u.onerror = () => resolve();
             window.speechSynthesis.speak(u);
@@ -321,12 +472,7 @@
             volume: String(volume),
           });
           const audio = new Audio(`${backendUrl}/api/voice/tts?${params.toString()}`);
-          await new Promise((resolve) => {
-            const done = () => resolve();
-            audio.addEventListener('ended', done, { once: true });
-            audio.addEventListener('error', done, { once: true });
-            audio.play().catch(done);
-          });
+          await playAudioWithChunkedCaption(audio, text);
           return;
         }
 
@@ -345,15 +491,11 @@
         const blob = await res.blob();
         const url = URL.createObjectURL(blob);
         const audio = new Audio(url);
-        await new Promise((resolve) => {
-          const done = () => {
-            URL.revokeObjectURL(url);
-            resolve();
-          };
-          audio.addEventListener('ended', done, { once: true });
-          audio.addEventListener('error', done, { once: true });
-          audio.play().catch(done);
-        });
+        try {
+          await playAudioWithChunkedCaption(audio, text);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
       } catch {
         // Ignore TTS playback failures
       }
@@ -363,6 +505,19 @@
 
     async function runTextCommand(message) {
       if (busy || !message.trim() || CANCEL_PHRASE_RE.test(message.trim())) return;
+      if (PRIVACY_ON_RE.test(message.trim())) {
+        busy = true;
+        try {
+          if (settings.spokenResponsesEnabled && settings.autoSpeechPlayback) {
+            await playTts('Privacy mode enabled.');
+          }
+          await desktop?.updateSettings?.({ privacyMode: true });
+        } finally {
+          busy = false;
+          await desktop?.setOverlayState({ phase: 'idle' });
+        }
+        return;
+      }
       busy = true;
       let shouldFollowUp = false;
       try {
@@ -378,7 +533,12 @@
             'Content-Type': 'application/json',
             'x-user-name': settings.userName || 'Boss',
           },
-          body: JSON.stringify({ message, conversationId, userName: settings.userName || 'Boss' }),
+          body: JSON.stringify({
+            message,
+            conversationId,
+            userName: settings.userName || 'Boss',
+            channel: 'voice',
+          }),
         });
         if (!res.ok) return;
         const data = await res.json();
@@ -390,7 +550,10 @@
         if (data?.reply && settings.spokenResponsesEnabled && settings.autoSpeechPlayback) {
           await playTts(data.reply);
         }
-        shouldFollowUp = Boolean(data?.expectsFollowUp) && !settings.privacyMode;
+        if (typeof data?.clientAction?.privacyMode === 'boolean') {
+          await desktop?.updateSettings?.({ privacyMode: data.clientAction.privacyMode });
+        }
+        shouldFollowUp = Boolean(data?.expectsFollowUp) && !settings.privacyMode && !data?.clientAction?.privacyMode;
       } catch {
         // Ignore transient chat errors
       } finally {
@@ -420,7 +583,7 @@
             level: 0.35,
           });
         }
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream = await navigator.mediaDevices.getUserMedia({ audio: MIC_AUDIO_CONSTRAINTS });
         const mimeType = getMimeType();
         const recorder = mimeType
           ? new MediaRecorder(stream, { mimeType })
@@ -509,9 +672,13 @@
         if (data?.reply && settings.spokenResponsesEnabled && settings.autoSpeechPlayback) {
           await playTts(data.reply);
         }
+        if (typeof data?.clientAction?.privacyMode === 'boolean') {
+          await desktop?.updateSettings?.({ privacyMode: data.clientAction.privacyMode });
+        }
         shouldFollowUp =
           Boolean(data?.expectsFollowUp) &&
           !settings.privacyMode &&
+          !data?.clientAction?.privacyMode &&
           followUpDepth < MAX_FOLLOWUP_DEPTH;
       } catch {
         // Ignore transient mic/network errors
@@ -558,7 +725,7 @@
       if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return;
 
       try {
-        wakeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        wakeStream = await navigator.mediaDevices.getUserMedia({ audio: MIC_AUDIO_CONSTRAINTS });
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         wakeCtx = new AudioCtx();
         if (wakeCtx.state === 'suspended') {
@@ -607,7 +774,7 @@
                 const blob = new Blob(chunks, { type: wakeRecorder?.mimeType || 'audio/webm' });
                 chunks = [];
                 capturing = false;
-                if (busy || mainRecording || settings.privacyMode || speechDurationMs < 150 || blob.size < 1000) return;
+                if (busy || mainRecording || settings.privacyMode || speechDurationMs < 250 || blob.size < 1000) return;
 
                 wakeChecking = true;
                 try {
@@ -621,7 +788,7 @@
                     return;
                   }
                   if (!res.ok) return;
-        const data = await res.json();
+                  const data = await res.json();
                   const text = (data?.text || '').trim();
                   desktop?.logWake?.(`transcribed="${text}"`);
                   const match = WAKE_WORD_RE.exec(text);

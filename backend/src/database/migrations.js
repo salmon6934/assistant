@@ -98,6 +98,36 @@ export const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 5,
+    name: 'task_reminders',
+    up(db) {
+      const cols = db.prepare('PRAGMA table_info(tasks)').all();
+      const hasRemindedAt = cols.some((c) => c.name === 'reminded_at');
+      if (!hasRemindedAt) {
+        db.exec('ALTER TABLE tasks ADD COLUMN reminded_at TEXT;');
+      }
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_tasks_due_reminders
+          ON tasks(status, due_at, reminded_at);
+      `);
+    },
+  },
+  {
+    version: 6,
+    name: 'conversation_channels',
+    up(db) {
+      const cols = db.prepare('PRAGMA table_info(conversations)').all();
+      const hasChannel = cols.some((c) => c.name === 'channel');
+      if (!hasChannel) {
+        db.exec("ALTER TABLE conversations ADD COLUMN channel TEXT NOT NULL DEFAULT 'chat';");
+      }
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_conversations_channel_updated
+          ON conversations(channel, updated_at DESC);
+      `);
+    },
+  },
 ];
 
 export function runMigrations(db) {

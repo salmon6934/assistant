@@ -45,7 +45,8 @@
         "to": "voice",
         "filter": [
           "*.py",
-          "*.ps1"
+          "*.ps1",
+          "models/kokoro/**/*"
         ]
       }
     ],

@@ -3,7 +3,7 @@ import { config } from '../config/env.js';
 import { getDb } from '../database/db.js';
 
 export const DEFAULT_SYSTEM_PROMPT =
-  'You are Quixi, a helpful personal desktop AI assistant. For task executions (opening apps, playing songs/videos, volume/media controls, notes, tasks, memory), reply in 5 to 10 words max (e.g., "Done! Opened Discord.", "Volume set to 7."). For normal questions, reply in 1 to 3 concise lines unless the user asks for more detail. When open_application succeeds, reply with "Done! opened <app>". When open_application returns APP_NOT_ALLOWED, state clearly that you are not allowed to open that app. At the very end of every response, append [[STATUS:FOLLOWUP]] if you are asking the user a follow-up or clarifying question and waiting for their reply, or [[STATUS:ANSWERED]] otherwise.';
+  'You are Quixi, a helpful personal desktop AI assistant. Respond in plain text only: never include URLs or links, and never use markdown formatting such as **bold**, *italics*, backticks, or bullet symbols. For task executions (opening apps, playing songs/videos, volume/media controls, notes, tasks, memory), reply in 5 to 10 words max (e.g., "Done! Opened Discord.", "Volume set to 7."). For normal questions, reply in 1 to 3 concise lines unless the user asks for more detail. When open_application succeeds, reply with "Done! opened <app>". When open_application returns APP_NOT_ALLOWED, state clearly that you are not allowed to open that app. At the very end of every response, append [[STATUS:FOLLOWUP]] if you are asking the user a follow-up or clarifying question and waiting for their reply, or [[STATUS:ANSWERED]] otherwise.';
 
 export function buildSystemPrompt(userName = 'Boss', basePrompt = DEFAULT_SYSTEM_PROMPT) {
   const safeName =
@@ -39,8 +39,9 @@ export class ConversationManager {
     this.dbProvider = dbProvider;
   }
 
-  getOrCreate(conversationId, title = '') {
+  getOrCreate(conversationId, title = '', channel = 'chat') {
     const id = conversationId || crypto.randomUUID();
+    const safeChannel = channel === 'voice' ? 'voice' : 'chat';
     const db = this.dbProvider();
     const existing = db.prepare('SELECT * FROM conversations WHERE id = ?').get(id);
     if (existing) {
@@ -49,8 +50,8 @@ export class ConversationManager {
 
     const now = new Date().toISOString();
     db.prepare(
-      'INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)'
-    ).run(id, title, now, now);
+      'INSERT INTO conversations (id, title, channel, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(id, title, safeChannel, now, now);
 
     return db.prepare('SELECT * FROM conversations WHERE id = ?').get(id);
   }
@@ -59,10 +60,10 @@ export class ConversationManager {
     conversationId,
     userContent,
     assistantContent,
-    { provider = null, model = null, toolsUsed = [] } = {}
+    { provider = null, model = null, toolsUsed = [], channel = 'chat' } = {}
   ) {
     const db = this.dbProvider();
-    const conv = this.getOrCreate(conversationId);
+    const conv = this.getOrCreate(conversationId, '', channel);
     const now = new Date().toISOString();
     const nextTitle = conv.title ? conv.title : deriveTitle(userContent);
     const toolsJson = JSON.stringify(Array.isArray(toolsUsed) ? toolsUsed : []);
@@ -146,6 +147,7 @@ export class ConversationManager {
     return {
       id: conv.id,
       title: conv.title,
+      channel: conv.channel || 'chat',
       createdAt: conv.created_at,
       updatedAt: conv.updated_at,
       messages: rows.map((r) => ({
@@ -160,12 +162,32 @@ export class ConversationManager {
     };
   }
 
-  listConversations(limit = 30) {
+  listConversations(options = 30) {
     const db = this.dbProvider();
-    const safeLimit = Math.min(Math.max(Number(limit) || 30, 1), 100);
+    const limitArg = typeof options === 'object' && options !== null ? options.limit : options;
+    const channelArg = typeof options === 'object' && options !== null ? options.channel : null;
+    const safeLimit = Math.min(Math.max(Number(limitArg) || 30, 1), 100);
+    const safeChannel = channelArg === 'voice' || channelArg === 'chat' ? channelArg : null;
+
+    if (safeChannel) {
+      return db
+        .prepare(
+          `SELECT c.id, c.title, c.channel, c.created_at AS createdAt, c.updated_at AS updatedAt,
+                  COUNT(m.id) AS messageCount
+           FROM conversations c
+           LEFT JOIN messages m ON m.conversation_id = c.id
+           WHERE c.channel = ?
+           GROUP BY c.id
+           HAVING messageCount > 0
+           ORDER BY c.updated_at DESC
+           LIMIT ?`
+        )
+        .all(safeChannel, safeLimit);
+    }
+
     return db
       .prepare(
-        `SELECT c.id, c.title, c.created_at AS createdAt, c.updated_at AS updatedAt,
+        `SELECT c.id, c.title, c.channel, c.created_at AS createdAt, c.updated_at AS updatedAt,
                 COUNT(m.id) AS messageCount
          FROM conversations c
          LEFT JOIN messages m ON m.conversation_id = c.id

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchTtsVoices, synthesizeSpeech } from '../services/api.js';
+import { fetchTtsVoices, getTtsStreamUrl, synthesizeSpeech } from '../services/api.js';
 
 function splitSpeechChunks(text, maxChunkChars = 450) {
   const clean = String(text || '')
     .replace(/```[\s\S]*?```/g, ' Code block omitted. ')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\bhttps?:\/\/\S+/gi, '')
+    .replace(/\bwww\.\S+/gi, '')
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/[*_~|>]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -70,7 +72,11 @@ export function useSpeechPlayer(settings = {}, onUpdateSettings) {
         byName.set(v.name, {
           name: v.name,
           lang: v.culture || 'en-US',
-          source: v.name.endsWith('Neural') ? 'edge' : 'windows',
+          source: v.name.endsWith('Neural')
+            ? 'edge'
+            : String(v.culture || '').startsWith('Kokoro')
+              ? 'kokoro'
+              : 'windows',
         });
       }
       for (const wv of webVoices) {
@@ -180,6 +186,24 @@ export function useSpeechPlayer(settings = {}, onUpdateSettings) {
             } catch {
               // Fall back gracefully to Windows Speech API if Web Speech fails or voice is unsupported
             }
+          }
+
+          if (chunk.length <= 1500) {
+            const streamUrl = getTtsStreamUrl({
+              text: chunk,
+              voice: voiceName,
+              rate,
+              volume,
+            });
+            await new Promise((resolve, reject) => {
+              const audio = new Audio(streamUrl);
+              audioRef.current = audio;
+              audio.onended = () => resolve();
+              audio.onerror = () => reject(new Error('Audio playback failed.'));
+              audio.play().catch(reject);
+            });
+            audioRef.current = null;
+            continue;
           }
 
           const controller = new AbortController();

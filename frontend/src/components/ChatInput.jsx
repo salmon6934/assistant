@@ -67,11 +67,11 @@ export default function ChatInput({
   };
 
   return (
-    <footer className="shrink-0 border-t border-[#1f293d] bg-[#0b0e14] px-4 pt-3 pb-4.5 sm:px-5">
-      <div className="flex items-end gap-2 rounded-xl border border-[#1f293d] bg-[#111622] px-3 py-2.5 transition-colors duration-150 focus-within:border-[#3b82f6]">
+    <footer className="shrink-0 border-t border-[#2d1b21] bg-[#080708] px-4 pt-3 pb-4.5 sm:px-5">
+      <div className="flex items-end gap-2 rounded-xl border border-[#2d1b21] bg-[#140e10] px-3 py-2.5 transition-colors duration-150 focus-within:border-[#d04050]">
         <textarea
           ref={textareaRef}
-          className="max-h-40 min-h-6 flex-1 resize-none border-none bg-transparent py-0.5 text-[14.5px] leading-normal text-[#eef2f7] outline-none placeholder:text-[#6c7a93]"
+          className="max-h-40 min-h-6 flex-1 resize-none border-none bg-transparent py-0.5 text-[14.5px] leading-normal text-[#f5eded] outline-none placeholder:text-[#84686f]"
           rows={1}
           value={value}
           onChange={handleChange}
@@ -96,7 +96,7 @@ export default function ChatInput({
           className={`inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${
             isRecording
               ? 'border-red-500/50 bg-red-500/20 text-red-300 hover:bg-red-500/30'
-              : 'border-[#1f293d] bg-[#171e2e] text-[#9aa7bd] hover:border-[#334566] hover:text-[#eef2f7]'
+              : 'border-[#2d1b21] bg-[#1d1317] text-[#b89ea4] hover:border-[#522f3a] hover:text-[#f5eded]'
           }`}
         >
           {isTranscribing ? (
@@ -110,7 +110,7 @@ export default function ChatInput({
 
         <button
           type="button"
-          className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-[#2563eb] text-white transition-all duration-150 hover:bg-[#1d4ed8] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-[#c03040] text-white transition-all duration-150 hover:bg-[#1d4ed8] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
           onClick={submitMessage}
           disabled={!canSend}
           aria-label="Send message"
@@ -120,7 +120,7 @@ export default function ChatInput({
         </button>
       </div>
 
-      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-[#6c7a93]">
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-[#84686f]">
         <span className={micError ? 'text-red-300' : emptyHint ? 'text-amber-400' : ''}>
           {micError
             ? micError
@@ -131,7 +131,7 @@ export default function ChatInput({
 
         <div className="flex items-center gap-3">
           {lastVoiceLatency && !isRecording && (
-            <span className="font-mono text-[11px] text-[#6c7a93]">
+            <span className="font-mono text-[11px] text-[#84686f]">
               Voice: STT {lastVoiceLatency.sttMs}ms · LLM {lastVoiceLatency.llmMs}ms
             </span>
           )}

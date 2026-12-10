@@ -21,9 +21,9 @@ npm.cmd --prefix desktop install
 # 2. Build the React frontend
 npm.cmd --prefix frontend run build
 
-# 3. Create Python venv for STT & edge-tts
+# 3. Create Python venv for STT, Edge TTS & Kokoro TTS
 python -m venv voice\.venv
-voice\.venv\Scripts\pip install faster-whisper edge-tts
+voice\.venv\Scripts\pip install faster-whisper edge-tts kokoro-onnx
 
 # 4. (Optional) Copy environment template
 copy .env.example backend\.env
@@ -47,7 +47,8 @@ npm.cmd --prefix desktop run smoke
 
 `desktop/package.json` is configured with `electron-builder`:
 - **Target**: Windows `nsis` (`x64`), outputting to `desktop/release/`.
-- **Bundled resources**: `frontend/dist`, `backend` (excluding `.env` and `apps.json`), `voice/*.py`, `voice/*.ps1`, and `ffmpeg-static`.
+- **Bundled resources**: `frontend/dist`, `backend` (excluding `.env` and `apps.json`), `voice/*.py`, `voice/*.ps1`, `voice/models/kokoro/**/*` (Kokoro `int8` model + 8 preview WAVs), and `ffmpeg-static`.
+- **Voice Engine for Installer Users**: `voice/.venv` is intentionally excluded (standard venvs hardcode machine paths). End users with Python 3.11+ click **Setup Voice Engine** in **Settings → Voice** (`POST /api/voice/setup`) to install `faster-whisper`, `edge-tts`, and `kokoro-onnx` into `userData/voice/.venv`.
 - **Packaged data paths**: In packaged mode (`app.isPackaged === true`), `desktop/main.js` stores `assistant.db`, `apps.json`, and `quixi-settings.json` in `%APPDATA%\aiassistant-desktop\`.
 
 ### Build Steps

@@ -21,8 +21,10 @@ import {
   fetchApiKeyStatus,
   fetchInstalledApps,
   fetchSpotifyStatus,
+  fetchVoiceStatus,
   getSpotifyAuthUrl,
   removeAllowedAppApi,
+  setupVoiceEngine,
   saveApiKeys,
 } from '../services/api.js';
 
@@ -36,6 +38,7 @@ const TABS = [
 export default function SettingsDrawer({
   isOpen,
   onClose,
+  inline = false,
   settings,
   onUpdateSettings,
   availableVoices = [],
@@ -81,6 +84,9 @@ export default function SettingsDrawer({
   });
   const [voiceSaveFeedback, setVoiceSaveFeedback] = useState(null);
   const [previewingVoice, setPreviewingVoice] = useState(null);
+  const [voiceEngineReady, setVoiceEngineReady] = useState(true);
+  const [voiceSetupLoading, setVoiceSetupLoading] = useState(false);
+  const [voiceSetupFeedback, setVoiceSetupFeedback] = useState(null);
 
   useEffect(() => {
     setNameDraft(settings.userName || 'Boss');
@@ -107,6 +113,11 @@ export default function SettingsDrawer({
       if (st) {
         setKeyStatus(st);
         setProviderDraft(st.defaultProvider || 'groq');
+      }
+    });
+    fetchVoiceStatus().then((vst) => {
+      if (vst?.stt) {
+        setVoiceEngineReady(Boolean(vst.stt.pythonReady));
       }
     });
     const onKeyDown = (e) => {
@@ -266,36 +277,35 @@ export default function SettingsDrawer({
     }
   };
 
-  return (
+  const panel = (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-[2px]"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Quixi Settings"
-      onClick={onClose}
+      className={
+        inline
+          ? 'flex flex-1 flex-col overflow-hidden bg-[#080708] text-[#f5eded]'
+          : 'flex h-full w-full max-w-[440px] flex-col border-l border-[#2d1b21] bg-[#080708] text-[#f5eded] shadow-2xl'
+      }
+      onClick={(e) => e.stopPropagation()}
     >
-      <div
-        className="flex h-full w-full max-w-[440px] flex-col border-l border-[#1f293d] bg-[#0b0e14] text-[#eef2f7] shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-[#1f293d] px-5 py-4">
-          <div>
-            <h2 className="m-0 text-base font-semibold">Settings</h2>
-            <p className="m-0 mt-0.5 text-xs text-[#9aa7bd]">
-              Customize Quixi&apos;s behavior, voice, and privacy
-            </p>
-          </div>
+      <div className="flex items-center justify-between border-b border-[#2d1b21] px-5 py-4">
+        <div>
+          <h2 className="m-0 text-base font-semibold">Settings</h2>
+          <p className="m-0 mt-0.5 text-xs text-[#b89ea4]">
+            Customize Quixi&apos;s behavior, voice, and privacy
+          </p>
+        </div>
+        {!inline && (
           <button
             type="button"
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#1f293d] bg-[#111622] text-[#9aa7bd] hover:text-[#eef2f7]"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#2d1b21] bg-[#140e10] text-[#b89ea4] hover:text-[#f5eded]"
             onClick={onClose}
             aria-label="Close settings"
           >
             <X size={16} />
           </button>
-        </div>
+        )}
+      </div>
 
-        <div className="flex gap-1.5 border-b border-[#1f293d] px-5 py-2.5">
+        <div className="flex gap-1.5 border-b border-[#2d1b21] px-5 py-2.5">
           {TABS.map(({ id, label, icon: Icon }) => {
             const active = activeTab === id;
             return (
@@ -305,8 +315,8 @@ export default function SettingsDrawer({
                 onClick={() => setActiveTab(id)}
                 className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors ${
                   active
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-[#111622] text-[#9aa7bd] hover:bg-[#1e2638] hover:text-[#eef2f7]'
+                    ? 'bg-[#c03040] text-white'
+                    : 'bg-[#140e10] text-[#b89ea4] hover:bg-[#27171c] hover:text-[#f5eded]'
                 }`}
               >
                 <Icon size={14} aria-hidden="true" />
@@ -322,7 +332,7 @@ export default function SettingsDrawer({
               <div>
                 <label
                   htmlFor="quixi-user-name"
-                  className="block text-xs font-medium text-[#9aa7bd]"
+                  className="block text-xs font-medium text-[#b89ea4]"
                 >
                   What would you like to be called?
                 </label>
@@ -338,23 +348,23 @@ export default function SettingsDrawer({
                       if (e.key === 'Enter') commitName();
                     }}
                     placeholder="Boss"
-                    className="flex-1 rounded-lg border border-[#1f293d] bg-[#111622] px-3 py-2 text-sm text-[#eef2f7] outline-none focus:border-blue-500"
+                    className="flex-1 rounded-lg border border-[#2d1b21] bg-[#140e10] px-3 py-2 text-sm text-[#f5eded] outline-none focus:border-[#d04050]"
                   />
                   <button
                     type="button"
                     onClick={commitName}
-                    className="cursor-pointer rounded-lg border border-[#1f293d] bg-[#171e2e] px-3 py-2 text-xs font-medium text-[#eef2f7] hover:border-blue-500"
+                    className="cursor-pointer rounded-lg border border-[#2d1b21] bg-[#1d1317] px-3 py-2 text-xs font-medium text-[#f5eded] hover:border-[#d04050]"
                   >
                     Save
                   </button>
                 </div>
-                <p className="mt-1.5 text-[11px] text-[#6c7a93]">
+                <p className="mt-1.5 text-[11px] text-[#84686f]">
                   Default is &quot;Boss&quot;. Quixi uses this in replies and greetings.
                 </p>
               </div>
 
               <div>
-                <span className="block text-xs font-medium text-[#9aa7bd]">Theme</span>
+                <span className="block text-xs font-medium text-[#b89ea4]">Theme</span>
                 <div className="mt-2 grid grid-cols-3 gap-2">
                   {[
                     { id: 'light', label: 'Light', icon: Sun },
@@ -369,8 +379,8 @@ export default function SettingsDrawer({
                         onClick={() => onUpdateSettings({ theme: id })}
                         className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
                           selected
-                            ? 'border-blue-500 bg-blue-600/20 text-blue-400'
-                            : 'border-[#1f293d] bg-[#111622] text-[#9aa7bd] hover:text-[#eef2f7]'
+                            ? 'border-[#d04050] bg-[#c03040]/20 text-[#e05a68]'
+                            : 'border-[#2d1b21] bg-[#140e10] text-[#b89ea4] hover:text-[#f5eded]'
                         }`}
                       >
                         <Icon size={14} aria-hidden="true" />
@@ -381,50 +391,67 @@ export default function SettingsDrawer({
                 </div>
               </div>
 
-              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#1f293d] bg-[#111622] px-3.5 py-3">
-                <div>
-                  <div className="text-sm font-medium">Startup &amp; quit greetings</div>
-                  <div className="text-xs text-[#6c7a93]">
-                    Say &quot;Hi {settings.userName || 'Boss'}&quot; on start and &quot;Bye{' '}
-                    {settings.userName || 'Boss'}&quot; on quit
-                  </div>
-                </div>
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#2d1b21] bg-[#140e10] px-3.5 py-3">
                 <input
                   type="checkbox"
                   checked={settings.greetingEnabled !== false}
                   onChange={(e) => onUpdateSettings({ greetingEnabled: e.target.checked })}
-                  className="h-4 w-4 accent-blue-600"
+                  className="quixi-checkbox"
                 />
+                <div>
+                  <div className="text-sm font-medium">Startup &amp; quit greetings</div>
+                  <div className="text-xs text-[#84686f]">
+                    Say &quot;Hi {settings.userName || 'Boss'}&quot; on start and &quot;Bye{' '}
+                    {settings.userName || 'Boss'}&quot; on quit
+                  </div>
+                </div>
+              </label>
+
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#2d1b21] bg-[#140e10] px-3.5 py-3">
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.autoSendChatVoice)}
+                  onChange={(e) => onUpdateSettings({ autoSendChatVoice: e.target.checked })}
+                  className="quixi-checkbox"
+                />
+                <div>
+                  <div className="text-sm font-medium">
+                    Automatically send voice messages in chat section
+                  </div>
+                  <div className="text-xs text-[#84686f]">
+                    When off, holding Spacebar or clicking mic inserts text into the chat box
+                  </div>
+                </div>
               </label>
 
               {isElectron && (
-                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#1f293d] bg-[#111622] px-3.5 py-3">
-                  <div>
-                    <div className="text-sm font-medium">Start with Windows</div>
-                    <div className="text-xs text-[#6c7a93]">
-                      Launch Quixi minimized in the system tray on login
-                    </div>
-                  </div>
+                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#2d1b21] bg-[#140e10] px-3.5 py-3">
                   <input
                     type="checkbox"
                     checked={Boolean(settings.launchAtLogin)}
                     onChange={(e) => onUpdateSettings({ launchAtLogin: e.target.checked })}
-                    className="h-4 w-4 accent-blue-600"
+                    className="quixi-checkbox"
                   />
+                  <div>
+                    <div className="text-sm font-medium">Start with Windows</div>
+                    <div className="text-xs text-[#84686f]">
+                      Launch Quixi minimized in the system tray on login
+                    </div>
+                  </div>
                 </label>
               )}
 
-              <div className="space-y-3 rounded-xl border border-[#1f293d] bg-[#111622] p-3.5">
+              <div className="space-y-3 rounded-xl border border-[#2d1b21] bg-[#140e10] p-3.5">
                 <div className="text-sm font-medium">API Keys &amp; AI Provider</div>
                 <div>
-                  <label htmlFor="quixi-provider" className="block text-[11px] text-[#9aa7bd]">
+                  <label htmlFor="quixi-provider" className="block text-[11px] text-[#b89ea4]">
                     Default LLM Provider
                   </label>
                   <select
                     id="quixi-provider"
                     value={providerDraft}
                     onChange={(e) => setProviderDraft(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-[#1f293d] bg-[#0b0e14] px-2.5 py-1.5 text-xs text-[#eef2f7] outline-none focus:border-blue-500"
+                    className="mt-1 w-full rounded-lg border border-[#2d1b21] bg-[#080708] px-2.5 py-1.5 text-xs text-[#f5eded] outline-none focus:border-[#d04050]"
                   >
                     <option value="groq">Groq</option>
                     <option value="freemodel">FreeModel</option>
@@ -433,7 +460,7 @@ export default function SettingsDrawer({
                 </div>
 
                 <div>
-                  <label htmlFor="quixi-freemodel-key" className="block text-[11px] text-[#9aa7bd]">
+                  <label htmlFor="quixi-freemodel-key" className="block text-[11px] text-[#b89ea4]">
                     FreeModel API Key {keyStatus.hasFreemodelKey ? '(Configured)' : '(Not set)'}
                   </label>
                   <input
@@ -442,12 +469,12 @@ export default function SettingsDrawer({
                     value={freemodelKeyDraft}
                     onChange={(e) => setFreemodelKeyDraft(e.target.value)}
                     placeholder={keyStatus.hasFreemodelKey ? 'Configured — paste to replace' : 'fm_...'}
-                    className="mt-1 w-full rounded-lg border border-[#1f293d] bg-[#0b0e14] px-2.5 py-1.5 text-xs text-[#eef2f7] outline-none focus:border-blue-500"
+                    className="mt-1 w-full rounded-lg border border-[#2d1b21] bg-[#080708] px-2.5 py-1.5 text-xs text-[#f5eded] outline-none focus:border-[#d04050]"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="quixi-groq-key" className="block text-[11px] text-[#9aa7bd]">
+                  <label htmlFor="quixi-groq-key" className="block text-[11px] text-[#b89ea4]">
                     Groq API Key {keyStatus.hasGroqKey ? '(Configured)' : '(Not set)'}
                   </label>
                   <input
@@ -456,12 +483,12 @@ export default function SettingsDrawer({
                     value={groqKeyDraft}
                     onChange={(e) => setGroqKeyDraft(e.target.value)}
                     placeholder={keyStatus.hasGroqKey ? 'Configured — paste to replace' : 'gsk_...'}
-                    className="mt-1 w-full rounded-lg border border-[#1f293d] bg-[#0b0e14] px-2.5 py-1.5 text-xs text-[#eef2f7] outline-none focus:border-blue-500"
+                    className="mt-1 w-full rounded-lg border border-[#2d1b21] bg-[#080708] px-2.5 py-1.5 text-xs text-[#f5eded] outline-none focus:border-[#d04050]"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="quixi-gemini-key" className="block text-[11px] text-[#9aa7bd]">
+                  <label htmlFor="quixi-gemini-key" className="block text-[11px] text-[#b89ea4]">
                     Gemini API Key {keyStatus.hasGeminiKey ? '(Configured)' : '(Not set)'}
                   </label>
                   <input
@@ -470,12 +497,12 @@ export default function SettingsDrawer({
                     value={geminiKeyDraft}
                     onChange={(e) => setGeminiKeyDraft(e.target.value)}
                     placeholder={keyStatus.hasGeminiKey ? 'Configured — paste to replace' : 'AIza... / AQ...'}
-                    className="mt-1 w-full rounded-lg border border-[#1f293d] bg-[#0b0e14] px-2.5 py-1.5 text-xs text-[#eef2f7] outline-none focus:border-blue-500"
+                    className="mt-1 w-full rounded-lg border border-[#2d1b21] bg-[#080708] px-2.5 py-1.5 text-xs text-[#f5eded] outline-none focus:border-[#d04050]"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="quixi-spotify-id" className="block text-[11px] text-[#9aa7bd]">
+                  <label htmlFor="quixi-spotify-id" className="block text-[11px] text-[#b89ea4]">
                     Spotify Client ID (PKCE) {keyStatus.hasSpotifyClientId ? '(Configured)' : '(Optional)'}
                   </label>
                   <input
@@ -486,7 +513,7 @@ export default function SettingsDrawer({
                     placeholder={
                       keyStatus.hasSpotifyClientId ? 'Configured — paste to replace' : 'Spotify App Client ID'
                     }
-                    className="mt-1 w-full rounded-lg border border-[#1f293d] bg-[#0b0e14] px-2.5 py-1.5 text-xs text-[#eef2f7] outline-none focus:border-blue-500"
+                    className="mt-1 w-full rounded-lg border border-[#2d1b21] bg-[#080708] px-2.5 py-1.5 text-xs text-[#f5eded] outline-none focus:border-[#d04050]"
                   />
                 </div>
 
@@ -495,7 +522,7 @@ export default function SettingsDrawer({
                     type="button"
                     disabled={savingKeys}
                     onClick={handleSaveKeys}
-                    className="cursor-pointer rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    className="cursor-pointer rounded-lg bg-[#c03040] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#d04050] disabled:opacity-50"
                   >
                     {savingKeys ? 'Saving...' : 'Save Keys'}
                   </button>
@@ -515,37 +542,91 @@ export default function SettingsDrawer({
 
           {activeTab === 'voice' && (
             <>
-              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#1f293d] bg-[#111622] px-3.5 py-3">
-                <div>
-                  <div className="text-sm font-medium">Enable spoken responses</div>
-                  <div className="text-xs text-[#6c7a93]">Allow Quixi to speak replies aloud</div>
+              {!voiceEngineReady && (
+                <div className="rounded-xl border border-[#2d1b21] bg-[#140e10] p-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-medium">Voice Engine (Whisper STT &amp; Neural TTS)</div>
+                      <div className="text-xs text-[#84686f]">
+                        Required for wake-word detection, voice commands, and Kokoro/Edge TTS.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={voiceSetupLoading}
+                      onClick={async () => {
+                        setVoiceSetupLoading(true);
+                        setVoiceSetupFeedback(null);
+                        try {
+                          await setupVoiceEngine();
+                          setVoiceEngineReady(true);
+                          setVoiceSetupFeedback({
+                            type: 'ok',
+                            text: 'Voice engine installed! Relaunch Quixi to load all neural voices.',
+                          });
+                        } catch (err) {
+                          setVoiceSetupFeedback({
+                            type: 'error',
+                            text: err?.message || 'Voice setup failed.',
+                          });
+                        } finally {
+                          setVoiceSetupLoading(false);
+                        }
+                      }}
+                      className="shrink-0 cursor-pointer rounded-lg bg-[#c03040] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#d04050] disabled:opacity-50"
+                    >
+                      {voiceSetupLoading ? 'Installing...' : 'Setup Voice Engine'}
+                    </button>
+                  </div>
+                  {voiceSetupFeedback && (
+                    <p
+                      className={`mt-2 text-xs ${
+                        voiceSetupFeedback.type === 'error' ? 'text-red-400' : 'text-emerald-400'
+                      }`}
+                    >
+                      {voiceSetupFeedback.text}
+                    </p>
+                  )}
                 </div>
+              )}
+
+              {voiceSetupFeedback?.type === 'ok' && voiceEngineReady && (
+                <p className="m-0 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-300">
+                  {voiceSetupFeedback.text}
+                </p>
+              )}
+
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#2d1b21] bg-[#140e10] px-3.5 py-3">
                 <input
                   type="checkbox"
                   checked={settings.spokenResponsesEnabled !== false}
                   onChange={(e) => onUpdateSettings({ spokenResponsesEnabled: e.target.checked })}
-                  className="h-4 w-4 accent-blue-600"
+                  className="quixi-checkbox"
                 />
+                <div>
+                  <div className="text-sm font-medium">Enable spoken responses</div>
+                  <div className="text-xs text-[#84686f]">Allow Quixi to speak replies aloud</div>
+                </div>
               </label>
 
-              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#1f293d] bg-[#111622] px-3.5 py-3">
-                <div>
-                  <div className="text-sm font-medium">Automatic speech playback</div>
-                  <div className="text-xs text-[#6c7a93]">
-                    Automatically read new replies aloud
-                  </div>
-                </div>
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#2d1b21] bg-[#140e10] px-3.5 py-3">
                 <input
                   type="checkbox"
                   checked={settings.autoSpeechPlayback !== false}
                   onChange={(e) => onUpdateSettings({ autoSpeechPlayback: e.target.checked })}
-                  className="h-4 w-4 accent-blue-600"
+                  className="quixi-checkbox"
                 />
+                <div>
+                  <div className="text-sm font-medium">Automatic speech playback</div>
+                  <div className="text-xs text-[#84686f]">
+                    Automatically read new replies aloud
+                  </div>
+                </div>
               </label>
 
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-xs font-medium text-[#9aa7bd]">
+                  <span className="text-xs font-medium text-[#b89ea4]">
                     Select Voice ({availableVoices.length + 1})
                   </span>
                   <button
@@ -558,14 +639,14 @@ export default function SettingsDrawer({
                         setPreviewingVoice(null);
                       }
                     }}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#1f293d] bg-[#171e2e] px-2.5 py-1 text-[11px] font-medium text-blue-400 hover:border-blue-500"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#2d1b21] bg-[#1d1317] px-2.5 py-1 text-[11px] font-medium text-[#e05a68] hover:border-[#d04050]"
                   >
                     <Play size={11} aria-hidden="true" />
                     <span>Preview Selected</span>
                   </button>
                 </div>
 
-                <div className="max-h-52 space-y-1 overflow-y-auto rounded-xl border border-[#1f293d] bg-[#111622] p-2">
+                <div className="max-h-52 space-y-1 overflow-y-auto rounded-xl border border-[#2d1b21] bg-[#140e10] p-2">
                   {[
                     { name: '', label: 'Default Neural Voice (Ava)', lang: 'en-US · Neural' },
                     ...availableVoices.map((v) => ({ name: v.name, label: v.name, lang: v.lang })),
@@ -581,13 +662,13 @@ export default function SettingsDrawer({
                         }}
                         className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-2 transition-colors ${
                           selected
-                            ? 'border-blue-500 bg-blue-600/15'
-                            : 'border-transparent hover:bg-[#171e2e]'
+                            ? 'border-[#d04050] bg-[#c03040]/15'
+                            : 'border-transparent hover:bg-[#1d1317]'
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="truncate text-xs font-medium text-[#eef2f7]">{v.label}</div>
-                          <div className="truncate text-[10px] text-[#6c7a93]">{v.lang}</div>
+                          <div className="truncate text-xs font-medium text-[#f5eded]">{v.label}</div>
+                          <div className="truncate text-[10px] text-[#84686f]">{v.lang}</div>
                         </div>
                         <button
                           type="button"
@@ -605,7 +686,7 @@ export default function SettingsDrawer({
                           className={`inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border text-xs transition-colors ${
                             isThisPreviewing
                               ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
-                              : 'border-[#1f293d] bg-[#0b0e14] text-blue-400 hover:border-blue-500'
+                              : 'border-[#2d1b21] bg-[#080708] text-[#e05a68] hover:border-[#d04050]'
                           }`}
                         >
                           <Play size={11} fill="currentColor" aria-hidden="true" />
@@ -617,7 +698,7 @@ export default function SettingsDrawer({
               </div>
 
               <div>
-                <div className="flex justify-between text-xs text-[#9aa7bd]">
+                <div className="flex justify-between text-xs text-[#b89ea4]">
                   <span>Speech Rate</span>
                   <span>{voiceDraft.speechRate}</span>
                 </div>
@@ -631,12 +712,12 @@ export default function SettingsDrawer({
                     setVoiceDraft((prev) => ({ ...prev, speechRate: Number(e.target.value) }));
                     setVoiceSaveFeedback(null);
                   }}
-                  className="mt-1.5 w-full accent-blue-600"
+                  className="mt-1.5 w-full accent-[#c03040]"
                 />
               </div>
 
               <div>
-                <div className="flex justify-between text-xs text-[#9aa7bd]">
+                <div className="flex justify-between text-xs text-[#b89ea4]">
                   <span>Speech Pitch (Web Voices)</span>
                   <span>{Number(voiceDraft.speechPitch).toFixed(1)}</span>
                 </div>
@@ -650,12 +731,12 @@ export default function SettingsDrawer({
                     setVoiceDraft((prev) => ({ ...prev, speechPitch: Number(e.target.value) }));
                     setVoiceSaveFeedback(null);
                   }}
-                  className="mt-1.5 w-full accent-blue-600"
+                  className="mt-1.5 w-full accent-[#c03040]"
                 />
               </div>
 
               <div>
-                <div className="flex justify-between text-xs text-[#9aa7bd]">
+                <div className="flex justify-between text-xs text-[#b89ea4]">
                   <span>Volume</span>
                   <span>{voiceDraft.speechVolume}%</span>
                 </div>
@@ -669,7 +750,7 @@ export default function SettingsDrawer({
                     setVoiceDraft((prev) => ({ ...prev, speechVolume: Number(e.target.value) }));
                     setVoiceSaveFeedback(null);
                   }}
-                  className="mt-1.5 w-full accent-blue-600"
+                  className="mt-1.5 w-full accent-[#c03040]"
                 />
               </div>
 
@@ -680,7 +761,7 @@ export default function SettingsDrawer({
                     await onUpdateSettings(voiceDraft);
                     setVoiceSaveFeedback('Voice settings saved and applied.');
                   }}
-                  className="cursor-pointer rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                  className="cursor-pointer rounded-lg bg-[#c03040] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#d04050]"
                 >
                   Save Voice Settings
                 </button>
@@ -690,19 +771,19 @@ export default function SettingsDrawer({
               </div>
 
               {isElectron && (
-                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#1f293d] bg-[#111622] px-3.5 py-3">
-                  <div>
-                    <div className="text-sm font-medium">Wake word (&quot;Hey Quixi&quot;)</div>
-                    <div className="text-xs text-[#6c7a93]">
-                      Listen in the background for &quot;Hey Quixi&quot; or &quot;OK Quixi&quot;
-                    </div>
-                  </div>
+                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#2d1b21] bg-[#140e10] px-3.5 py-3">
                   <input
                     type="checkbox"
                     checked={settings.wakeWordEnabled !== false}
                     onChange={(e) => onUpdateSettings({ wakeWordEnabled: e.target.checked })}
-                    className="h-4 w-4 accent-blue-600"
+                    className="quixi-checkbox"
                   />
+                  <div>
+                    <div className="text-sm font-medium">Wake word (&quot;Hey Quixi&quot;)</div>
+                    <div className="text-xs text-[#84686f]">
+                      Listen in the background for &quot;Hey Quixi&quot; or &quot;OK Quixi&quot;
+                    </div>
+                  </div>
                 </label>
               )}
             </>
@@ -710,11 +791,11 @@ export default function SettingsDrawer({
 
           {activeTab === 'apps' && (
             <>
-              <div className="rounded-xl border border-[#1f293d] bg-[#111622] p-3.5">
+              <div className="rounded-xl border border-[#2d1b21] bg-[#140e10] p-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <div className="text-xs font-semibold text-[#eef2f7]">Spotify Integration</div>
-                    <div className="mt-0.5 text-[11px] text-[#6c7a93]">
+                    <div className="text-xs font-semibold text-[#f5eded]">Spotify Integration</div>
+                    <div className="mt-0.5 text-[11px] text-[#84686f]">
                       {!spotifyStatus.configured
                         ? 'Add your Spotify Client ID in General → API Keys'
                         : spotifyStatus.connected
@@ -750,7 +831,7 @@ export default function SettingsDrawer({
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-sm font-medium">Allowed Applications</div>
-                  <div className="text-xs text-[#6c7a93]">
+                  <div className="text-xs text-[#84686f]">
                     Only apps listed here can be opened by Quixi
                   </div>
                 </div>
@@ -758,7 +839,7 @@ export default function SettingsDrawer({
                   <button
                     type="button"
                     onClick={handlePickExe}
-                    className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[#1f293d] bg-[#171e2e] px-2.5 py-1.5 text-xs font-medium text-[#eef2f7] hover:border-blue-500"
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[#2d1b21] bg-[#1d1317] px-2.5 py-1.5 text-xs font-medium text-[#f5eded] hover:border-[#d04050]"
                   >
                     <FolderOpen size={13} aria-hidden="true" />
                     <span>Browse .exe</span>
@@ -777,7 +858,7 @@ export default function SettingsDrawer({
               )}
 
               <div>
-                <label htmlFor="quixi-app-aliases" className="block text-xs font-medium text-[#9aa7bd]">
+                <label htmlFor="quixi-app-aliases" className="block text-xs font-medium text-[#b89ea4]">
                   Optional voice aliases for next added app (comma-separated)
                 </label>
                 <input
@@ -786,18 +867,18 @@ export default function SettingsDrawer({
                   value={aliasesDraft}
                   onChange={(e) => setAliasesDraft(e.target.value)}
                   placeholder="e.g. calc, calculator"
-                  className="mt-1.5 w-full rounded-lg border border-[#1f293d] bg-[#111622] px-3 py-1.5 text-xs text-[#eef2f7] outline-none focus:border-blue-500"
+                  className="mt-1.5 w-full rounded-lg border border-[#2d1b21] bg-[#140e10] px-3 py-1.5 text-xs text-[#f5eded] outline-none focus:border-[#d04050]"
                 />
               </div>
 
               <div>
-                <div className="mb-1.5 text-xs font-medium text-[#9aa7bd]">
+                <div className="mb-1.5 text-xs font-medium text-[#b89ea4]">
                   Add from installed Windows apps &amp; Steam games
                 </div>
                 <div className="relative">
                   <Search
                     size={13}
-                    className="pointer-events-none absolute top-2.5 left-3 text-[#6c7a93]"
+                    className="pointer-events-none absolute top-2.5 left-3 text-[#84686f]"
                     aria-hidden="true"
                   />
                   <input
@@ -807,34 +888,34 @@ export default function SettingsDrawer({
                     placeholder={
                       installedLoading ? 'Scanning installed apps...' : 'Search installed apps...'
                     }
-                    className="w-full rounded-lg border border-[#1f293d] bg-[#111622] py-1.5 pr-3 pl-8 text-xs text-[#eef2f7] outline-none focus:border-blue-500"
+                    className="w-full rounded-lg border border-[#2d1b21] bg-[#140e10] py-1.5 pr-3 pl-8 text-xs text-[#f5eded] outline-none focus:border-[#d04050]"
                   />
                 </div>
-                <div className="mt-2 max-h-40 space-y-1 overflow-y-auto rounded-xl border border-[#1f293d] bg-[#111622] p-2">
+                <div className="mt-2 max-h-40 space-y-1 overflow-y-auto rounded-xl border border-[#2d1b21] bg-[#140e10] p-2">
                   {installedLoading ? (
-                    <div className="py-2 text-center text-xs text-[#6c7a93]">
+                    <div className="py-2 text-center text-xs text-[#84686f]">
                       Scanning Start Menu apps...
                     </div>
                   ) : filteredInstalled.length === 0 ? (
-                    <div className="py-2 text-center text-xs text-[#6c7a93]">
+                    <div className="py-2 text-center text-xs text-[#84686f]">
                       No matching apps found
                     </div>
                   ) : (
                     filteredInstalled.map((app) => (
                       <div
                         key={`${app.type}:${app.target}`}
-                        className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 hover:bg-[#171e2e]"
+                        className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 hover:bg-[#1d1317]"
                       >
                         <div className="min-w-0">
-                          <div className="truncate text-xs font-medium text-[#eef2f7]">
+                          <div className="truncate text-xs font-medium text-[#f5eded]">
                             {app.name}
                           </div>
-                          <div className="truncate text-[10px] text-[#6c7a93]">{app.type}</div>
+                          <div className="truncate text-[10px] text-[#84686f]">{app.type}</div>
                         </div>
                         <button
                           type="button"
                           onClick={() => handleAddInstalledApp(app)}
-                          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md bg-blue-600/20 px-2 py-1 text-[11px] font-medium text-blue-400 hover:bg-blue-600/30"
+                          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md bg-[#c03040]/20 px-2 py-1 text-[11px] font-medium text-[#e05a68] hover:bg-[#c03040]/30"
                         >
                           <Plus size={11} aria-hidden="true" />
                           <span>Add</span>
@@ -846,33 +927,33 @@ export default function SettingsDrawer({
               </div>
 
               <div>
-                <div className="mb-1.5 text-xs font-medium text-[#9aa7bd]">
+                <div className="mb-1.5 text-xs font-medium text-[#b89ea4]">
                   Currently Allowed ({allowedApps.length})
                 </div>
-                <div className="max-h-52 space-y-1.5 overflow-y-auto rounded-xl border border-[#1f293d] bg-[#111622] p-2">
+                <div className="max-h-52 space-y-1.5 overflow-y-auto rounded-xl border border-[#2d1b21] bg-[#140e10] p-2">
                   {appsLoading ? (
-                    <div className="py-2 text-center text-xs text-[#6c7a93]">Loading...</div>
+                    <div className="py-2 text-center text-xs text-[#84686f]">Loading...</div>
                   ) : allowedApps.length === 0 ? (
-                    <div className="py-2 text-center text-xs text-[#6c7a93]">
+                    <div className="py-2 text-center text-xs text-[#84686f]">
                       No apps in allowlist yet
                     </div>
                   ) : (
                     allowedApps.map((app) => (
                       <div
                         key={app.key}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-[#1f293d] bg-[#0b0e14] px-2.5 py-2"
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[#2d1b21] bg-[#080708] px-2.5 py-2"
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="truncate text-xs font-medium text-[#eef2f7]">
+                            <span className="truncate text-xs font-medium text-[#f5eded]">
                               {app.displayName}
                             </span>
-                            <span className="rounded bg-[#171e2e] px-1.5 py-0.5 text-[10px] text-[#9aa7bd]">
+                            <span className="rounded bg-[#1d1317] px-1.5 py-0.5 text-[10px] text-[#b89ea4]">
                               {app.type}
                             </span>
                           </div>
                           {Array.isArray(app.aliases) && app.aliases.length > 0 && (
-                            <div className="mt-0.5 truncate text-[10px] text-[#6c7a93]">
+                            <div className="mt-0.5 truncate text-[10px] text-[#84686f]">
                               Aliases: {app.aliases.join(', ')}
                             </div>
                           )}
@@ -880,7 +961,7 @@ export default function SettingsDrawer({
                         <button
                           type="button"
                           onClick={() => handleRemoveApp(app.key, app.displayName)}
-                          className="inline-flex shrink-0 cursor-pointer items-center rounded-md p-1 text-[#6c7a93] hover:bg-red-500/15 hover:text-red-400"
+                          className="inline-flex shrink-0 cursor-pointer items-center rounded-md p-1 text-[#84686f] hover:bg-red-500/15 hover:text-red-400"
                           title={`Remove ${app.displayName}`}
                           aria-label={`Remove ${app.displayName}`}
                         >
@@ -897,25 +978,25 @@ export default function SettingsDrawer({
           {activeTab === 'privacy' && (
             <>
               {isElectron && (
-                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#1f293d] bg-[#111622] px-3.5 py-3">
-                  <div>
-                    <div className="text-sm font-medium">Privacy mode (Mute mic)</div>
-                    <div className="text-xs text-[#6c7a93]">
-                      Immediately stops wake-word listening and blocks background mic capture
-                    </div>
-                  </div>
+                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#2d1b21] bg-[#140e10] px-3.5 py-3">
                   <input
                     type="checkbox"
                     checked={Boolean(settings.privacyMode)}
                     onChange={(e) => onUpdateSettings({ privacyMode: e.target.checked })}
-                    className="h-4 w-4 accent-red-500"
+                    className="quixi-checkbox"
                   />
+                  <div>
+                    <div className="text-sm font-medium">Privacy mode (Mute mic)</div>
+                    <div className="text-xs text-[#84686f]">
+                      Immediately stops wake-word listening and blocks background mic capture
+                    </div>
+                  </div>
                 </label>
               )}
 
-              <div className="rounded-xl border border-[#1f293d] bg-[#111622] p-4">
+              <div className="rounded-xl border border-[#2d1b21] bg-[#140e10] p-4">
                 <div className="text-sm font-medium">Conversation history</div>
-                <p className="mt-1 text-xs text-[#6c7a93]">
+                <p className="mt-1 text-xs text-[#84686f]">
                   Permanently delete all locally stored conversations and messages from SQLite.
                 </p>
 
@@ -942,7 +1023,7 @@ export default function SettingsDrawer({
                       type="button"
                       disabled={clearing}
                       onClick={() => setConfirmClear(false)}
-                      className="cursor-pointer rounded-lg border border-[#1f293d] bg-[#171e2e] px-3 py-1.5 text-xs font-medium text-[#9aa7bd]"
+                      className="cursor-pointer rounded-lg border border-[#2d1b21] bg-[#1d1317] px-3 py-1.5 text-xs font-medium text-[#b89ea4]"
                     >
                       Cancel
                     </button>
@@ -957,6 +1038,19 @@ export default function SettingsDrawer({
           )}
         </div>
       </div>
+  );
+
+  if (inline) return panel;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Quixi Settings"
+      onClick={onClose}
+    >
+      {panel}
     </div>
   );
 }

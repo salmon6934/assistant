@@ -5,10 +5,8 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(__dirname, '../../..');
-const VOICE_DIR = path.join(REPO_ROOT, 'voice');
-const PYTHON_EXE = path.join(VOICE_DIR, '.venv', 'Scripts', 'python.exe');
+import { VOICE_DIR, resolveVoicePythonExe } from './voicePaths.js';
+
 const WORKER_SCRIPT = path.join(VOICE_DIR, 'voice_worker.py');
 
 let workerProc = null;
@@ -39,7 +37,8 @@ export function stopVoiceWorker() {
 process.once('exit', stopVoiceWorker);
 
 function ensureWorker() {
-  if (!fs.existsSync(PYTHON_EXE) || !fs.existsSync(WORKER_SCRIPT)) {
+  const pythonExe = resolveVoicePythonExe();
+  if (!pythonExe || !fs.existsSync(WORKER_SCRIPT)) {
     return Promise.reject(new Error('Python voice worker is not configured.'));
   }
 
@@ -48,7 +47,7 @@ function ensureWorker() {
   }
 
   readyPromise = new Promise((resolve, reject) => {
-    const proc = spawn(PYTHON_EXE, ['-u', WORKER_SCRIPT], {
+    const proc = spawn(pythonExe, ['-u', WORKER_SCRIPT], {
       cwd: VOICE_DIR,
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,

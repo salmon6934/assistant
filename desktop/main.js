@@ -8,8 +8,19 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { createSettingsStore } from './settingsStore.js';
 
-const { app, BrowserWindow, Menu, Tray, dialog, globalShortcut, ipcMain, nativeImage, screen, shell } =
-  electron;
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  Notification,
+  Tray,
+  dialog,
+  globalShortcut,
+  ipcMain,
+  nativeImage,
+  screen,
+  shell,
+} = electron;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -27,8 +38,8 @@ const IS_DEV = process.argv.includes('--dev') || process.env.ELECTRON_DEV === '1
 const START_IN_BACKGROUND =
   process.argv.includes('--background') || process.argv.includes('--tray');
 const OVERLAY_HTML = path.join(__dirname, 'overlay.html');
-const OVERLAY_WIDTH = 360;
-const OVERLAY_HEIGHT = 64;
+const OVERLAY_WIDTH = 420;
+const OVERLAY_HEIGHT = 185;
 
 const START_GREETINGS = [
   (name) => `Hi ${name}, what's up?`,
@@ -188,9 +199,9 @@ async function ensureBackendRunning() {
   const userDataDir = app.getPath('userData');
   const packagedEnv = HAS_PACKAGED_RESOURCES
     ? {
-        DATABASE_PATH: path.join(userDataDir, 'assistant.db'),
-        APP_ALLOWLIST_PATH: path.join(userDataDir, 'apps.json'),
-      }
+      DATABASE_PATH: path.join(userDataDir, 'assistant.db'),
+      APP_ALLOWLIST_PATH: path.join(userDataDir, 'apps.json'),
+    }
     : {};
 
   backendProcess = spawn(process.execPath, [BACKEND_ENTRY], {
@@ -213,6 +224,24 @@ async function ensureBackendRunning() {
 }
 
 async function playVoicePhrase(text, voiceOpts = {}) {
+  if (overlayWindow && !overlayWindow.isDestroyed() && Object.keys(voiceOpts).length === 0) {
+    try {
+      await overlayWindow.webContents.executeJavaScript(
+        `(async () => {
+          if (typeof playTts === 'function') {
+            await playTts(${JSON.stringify(String(text))}, { force: true });
+            await desktop?.setOverlayState({ phase: 'idle' });
+            return true;
+          }
+          return false;
+        })()`
+      );
+      return true;
+    } catch {
+      // Fall back to direct playback below
+    }
+  }
+
   const targetWin =
     overlayWindow && !overlayWindow.isDestroyed()
       ? overlayWindow
@@ -429,6 +458,15 @@ function registerConfiguredShortcut(shortcut) {
 
 function prewarmDesktopTtsCache(settings, { clear = false } = {}) {
   if (!settings || settings.spokenResponsesEnabled === false) return;
+  const safeName =
+    typeof settings.userName === 'string' && settings.userName.trim()
+      ? settings.userName.trim()
+      : 'Boss';
+  const greetingPhrases = [
+    ...START_GREETINGS.map((fn) => fn(safeName)),
+    ...STOP_GREETINGS.map((fn) => fn(safeName)),
+  ];
+
   fetch(`${BACKEND_URL}/api/voice/tts/prewarm`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -436,7 +474,8 @@ function prewarmDesktopTtsCache(settings, { clear = false } = {}) {
       voice: settings.voiceName || '',
       rate: Number(settings.speechRate ?? 1),
       volume: Number(settings.speechVolume ?? 100),
-      userName: settings.userName || 'Boss',
+      userName: safeName,
+      phrases: greetingPhrases,
       clear,
     }),
   }).catch(() => {
@@ -662,9 +701,9 @@ async function createMainWindow() {
   } else {
     await mainWindow.loadURL(
       'data:text/html;charset=utf-8,' +
-        encodeURIComponent(
-          '<html><body style="background:#09090b;color:#e4e4e7;font-family:sans-serif;padding:2rem;"><h2>Frontend build not found</h2><p>Run <code>npm --prefix frontend run build</code> or start Vite dev server.</p></body></html>'
-        )
+      encodeURIComponent(
+        '<html><body style="background:#09090b;color:#e4e4e7;font-family:sans-serif;padding:2rem;"><h2>Frontend build not found</h2><p>Run <code>npm --prefix frontend run build</code> or start Vite dev server.</p></body></html>'
+      )
     );
   }
 }
@@ -785,6 +824,7 @@ if (!gotSingleInstanceLock) {
 
     await ensureBackendRunning();
     prewarmDesktopTtsCache(initialSettings, { clear: true });
+    startReminderPoller();
 
     if (!START_IN_BACKGROUND || process.argv.includes('--smoke-test')) {
       if (!process.argv.includes('--simulate-wake')) {
@@ -876,7 +916,60 @@ if (!gotSingleInstanceLock) {
     }
   });
 
+  let reminderPollTimer = null;
+  let reminderPollInFlight = false;
+
+  function stopReminderPoller() {
+    if (reminderPollTimer) {
+      clearInterval(reminderPollTimer);
+      reminderPollTimer = null;
+    }
+  }
+
+  function startReminderPoller() {
+    stopReminderPoller();
+    if (process.argv.includes('--smoke-test') || process.argv.includes('--simulate-wake')) {
+      return;
+    }
+
+    const checkReminders = async () => {
+      if (reminderPollInFlight || isQuitting) return;
+      reminderPollInFlight = true;
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/tasks/reminders/poll`, {
+          method: 'POST',
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const due = Array.isArray(data?.reminders) ? data.reminders : [];
+        if (due.length === 0) return;
+
+        const settings = getCurrentSettings() || {};
+        const userName = settings.userName || 'Boss';
+        for (const task of due) {
+          if (Notification.isSupported()) {
+            new Notification({
+              title: 'Quixi Reminder',
+              body: task.title,
+              icon: fs.existsSync(TRAY_ICON_PATH) ? TRAY_ICON_PATH : undefined,
+            }).show();
+          }
+          if (settings.spokenResponsesEnabled !== false && !settings.privacyMode) {
+            await playVoicePhrase(`Reminder: ${task.title}, ${userName}.`);
+          }
+        }
+      } catch {
+        // Ignore transient reminder poll errors
+      } finally {
+        reminderPollInFlight = false;
+      }
+    };
+
+    reminderPollTimer = setInterval(checkReminders, 30_000);
+  }
+
   app.on('will-quit', () => {
+    stopReminderPoller();
     globalShortcut.unregisterAll();
   });
 
@@ -894,7 +987,7 @@ if (!gotSingleInstanceLock) {
       const userName = settings.userName || 'Boss';
       await Promise.race([
         playVoicePhrase(pickRandomGreeting(STOP_GREETINGS, userName)),
-        new Promise((resolve) => setTimeout(resolve, 3500)),
+        new Promise((resolve) => setTimeout(resolve, 7000)),
       ]);
       if (backendProcess && !backendProcess.killed) {
         backendProcess.kill();

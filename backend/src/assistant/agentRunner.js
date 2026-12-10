@@ -31,6 +31,7 @@ const KNOWN_BUILTIN_TOOLS = new Set([
   'save_memory',
   'recall_memories',
   'delete_memory',
+  'set_privacy_mode',
 ]);
 
 const TOOL_INTENT_RULES = [
@@ -71,11 +72,22 @@ const TOOL_INTENT_RULES = [
   },
   {
     pattern: /\b(note|notes|todo|to-do|task|tasks|remind|reminder|complete|done|finish|list)\b/i,
-    tools: ['create_note', 'get_notes', 'create_task', 'list_tasks', 'complete_task'],
+    tools: [
+      'create_note',
+      'get_notes',
+      'create_task',
+      'list_tasks',
+      'complete_task',
+      'get_current_datetime',
+    ],
   },
   {
     pattern: /\b(remember|memory|memories|forget|recall|prefer|preference|favorite|favourite|my name|about me)\b/i,
     tools: ['save_memory', 'recall_memories', 'delete_memory'],
+  },
+  {
+    pattern: /\b(privacy|private|mute mic|microphone|stop listening|disable mic)\b/i,
+    tools: ['set_privacy_mode'],
   },
 ];
 
@@ -117,6 +129,7 @@ const FAST_PATH_TOOLS = new Set([
   'play_youtube_video',
   'play_spotify_song',
   'play_spotify_playlist',
+  'set_privacy_mode',
 ]);
 
 function tryBuildFastToolReply(toolCalls, executions) {
@@ -172,6 +185,7 @@ export async function runAssistantTurn({
   const workingMessages = [...messages];
   const toolDefinitions = selectToolsForMessages(workingMessages, registry.getDefinitions());
   const toolsUsed = [];
+  let clientAction = null;
 
   let lastResult = null;
 
@@ -190,6 +204,7 @@ export async function runAssistantTurn({
         content: parsed.content,
         expectsFollowUp: result.isFallback ? false : parsed.expectsFollowUp,
         responseStatus: result.isFallback ? 'answered' : parsed.responseStatus,
+        clientAction,
         toolsUsed,
       };
     }
@@ -205,6 +220,9 @@ export async function runAssistantTurn({
     for (const tc of result.toolCalls) {
       const execution = await registry.execute(tc.name, tc.arguments);
       stepExecutions.push(execution);
+      if (execution.ok && execution.result?.clientAction) {
+        clientAction = { ...(clientAction || {}), ...execution.result.clientAction };
+      }
       toolsUsed.push({
         name: tc.name,
         ok: execution.ok,
@@ -230,6 +248,7 @@ export async function runAssistantTurn({
         toolCalls: [],
         expectsFollowUp: false,
         responseStatus: 'answered',
+        clientAction,
         toolsUsed,
       };
     }

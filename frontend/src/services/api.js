@@ -4,6 +4,16 @@ const API_BASE_URL =
     ? window.assistantDesktop?.backendUrl || 'http://localhost:3001'
     : '');
 
+export function getTtsStreamUrl({ text, voice = '', rate = 1, volume = 100 }) {
+  const params = new URLSearchParams({
+    text: String(text || ''),
+    voice: String(voice || ''),
+    rate: String(rate ?? 1),
+    volume: String(volume ?? 100),
+  });
+  return `${API_BASE_URL}/api/voice/tts?${params.toString()}`;
+}
+
 export async function sendChatMessage({ message, conversationId, userName, signal }) {
   let response;
 
@@ -42,6 +52,21 @@ export async function sendChatMessage({ message, conversationId, userName, signa
   return data;
 }
 
+export async function fetchConversations({ limit = 30, channel = null } = {}) {
+  try {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (channel === 'chat' || channel === 'voice') {
+      params.set('channel', channel);
+    }
+    const res = await fetch(`${API_BASE_URL}/api/chat/conversations?${params.toString()}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data?.conversations) ? data.conversations : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchConversationHistory(conversationId) {
   if (!conversationId) return null;
   try {
@@ -51,6 +76,34 @@ export async function fetchConversationHistory(conversationId) {
   } catch {
     return null;
   }
+}
+
+export async function fetchTasks({ status = 'all', limit = 50 } = {}) {
+  const params = new URLSearchParams({ status, limit: String(limit) });
+  const res = await fetch(`${API_BASE_URL}/api/tasks?${params.toString()}`);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error?.message || 'Failed to load reminders.');
+  return Array.isArray(data?.tasks) ? data.tasks : [];
+}
+
+export async function createTask({ title, description = '', dueAt = null }) {
+  const res = await fetch(`${API_BASE_URL}/api/tasks`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title, description, dueAt }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error?.message || 'Failed to create reminder.');
+  return data;
+}
+
+export async function completeTask(id) {
+  const res = await fetch(`${API_BASE_URL}/api/tasks/${encodeURIComponent(id)}/complete`, {
+    method: 'PATCH',
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error?.message || 'Failed to complete reminder.');
+  return data;
 }
 
 export async function resetConversation(conversationId) {
@@ -289,4 +342,25 @@ export async function synthesizeSpeech({ text, voice, rate, volume, userName, si
   }
 
   return response.blob();
+}
+
+export async function fetchVoiceStatus() {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/voice/status`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function setupVoiceEngine() {
+  const res = await fetch(`${API_BASE_URL}/api/voice/setup`, {
+    method: 'POST',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error?.message || 'Voice engine setup failed.');
+  }
+  return data;
 }

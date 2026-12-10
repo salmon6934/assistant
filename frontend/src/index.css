@@ -12,8 +12,9 @@
     height: 100%;
     margin: 0;
     padding: 0;
-    background-color: #0b0e14;
-    color: #eef2f7;
+    background-color: #080708;
+    color: #f5eded;
+    accent-color: #c03040;
     font-family: var(--font-sans);
     font-size: 15px;
     line-height: 1.55;
@@ -21,12 +22,12 @@
   }
 
   ::selection {
-    background-color: rgba(37, 99, 235, 0.35);
-    color: #eef2f7;
+    background-color: rgba(192, 48, 64, 0.35);
+    color: #f5eded;
   }
 
   :focus-visible {
-    outline: 2px solid #3b82f6;
+    outline: 2px solid #d04050;
     outline-offset: 2px;
   }
 
@@ -40,12 +41,12 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #243047;
+    background: #382028;
     border-radius: 999px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: #334363;
+    background: #522f3a;
   }
 }
 
@@ -87,6 +88,37 @@
   }
 }
 
+.quixi-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  border: 1.5px solid #522f3a;
+  background-color: #080708;
+  cursor: pointer;
+  position: relative;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.quixi-checkbox:checked {
+  border-color: #d04050;
+  background-color: #c03040;
+}
+
+.quixi-checkbox:checked::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 1.5px;
+  width: 4px;
+  height: 8px;
+  border: solid #f5eded;
+  border-width: 0 1.8px 1.8px 0;
+  transform: rotate(45deg);
+}
+
 html[data-theme='dark'] {
   color-scheme: dark;
 }
@@ -102,30 +134,30 @@ html[data-theme='light'] #root {
   color: #0f172a;
 }
 
-html[data-theme='light'] .bg-\[\#0b0e14\] {
+html[data-theme='light'] .bg-\[\#080708\] {
   background-color: #f8fafc !important;
 }
 
-html[data-theme='light'] .bg-\[\#111622\] {
+html[data-theme='light'] .bg-\[\#140e10\] {
   background-color: #ffffff !important;
 }
 
-html[data-theme='light'] .bg-\[\#171e2e\] {
+html[data-theme='light'] .bg-\[\#1d1317\] {
   background-color: #e2e8f0 !important;
 }
 
-html[data-theme='light'] .border-\[\#1f293d\] {
+html[data-theme='light'] .border-\[\#2d1b21\] {
   border-color: #cbd5e1 !important;
 }
 
-html[data-theme='light'] .text-\[\#eef2f7\] {
+html[data-theme='light'] .text-\[\#f5eded\] {
   color: #0f172a !important;
 }
 
-html[data-theme='light'] .text-\[\#9aa7bd\] {
+html[data-theme='light'] .text-\[\#b89ea4\] {
   color: #475569 !important;
 }
 
-html[data-theme='light'] .text-\[\#6c7a93\] {
+html[data-theme='light'] .text-\[\#84686f\] {
   color: #64748b !important;
 }

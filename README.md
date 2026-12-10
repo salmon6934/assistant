@@ -2,30 +2,39 @@
 
 **Quixi** is a voice-enabled, background-capable personal AI assistant for **Windows 10/11** built with **Electron**, **React + Vite**, **Node.js + Express**, and **SQLite**.
 
-It lives quietly in your system tray, wakes on **"Hey Quixi"** / **"OK Quixi"** or **`Ctrl+Shift+Space`**, shows a sleek animated top-of-screen listening pill, and speaks back with natural neural voices (**`edge-tts`** with automatic offline Windows Speech fallback).
+It lives quietly in your system tray, wakes on **"Quixi"** / **"Hey Quixi"** / **"OK Quixi"** or **`Ctrl+Shift+Space`**, shows a floating crimson **ASCII Orb** with chunked spoken captions, and speaks back using **Kokoro** (100% local neural TTS) or **`edge-tts`** (with automatic Windows Speech fallback).
 
 ---
 
 ## Key Features
 
-- **Background Tray Assistant & Floating Pill**: Starts in the system tray, wakes on **"Hey Quixi"** / **"OK Quixi"** or `Ctrl+Shift+Space`, and auto-hides the top pill when finished.
-- **Multi-Provider LLM Gateway**: Primary **Groq** with automatic failover (**`groq` > `freemodel` > `gemini`**), dynamic intent-based tool filtering, fast-path action confirmations, and cooldown handling.
-- **Local Voice STT + Streaming Neural TTS**: Local `faster-whisper` (`tiny.en` for wake word, `base.en` for commands) with bundled `ffmpeg-static`, plus streaming `edge-tts` neural voices (`en-US-AvaMultilingualNeural`), voice-scoped in-memory TTS cache/prewarm, auto-listen on follow-up questions, and offline Windows Speech fallback.
+- **Background Tray Assistant & Floating ASCII Orb**: Starts in the system tray, wakes hands-free (`"Hey Quixi"`) or via `Ctrl+Shift+Space`, and displays a floating top-of-screen ASCII Orb with live chunked captions synced to speech.
+- **Floating Pill UI (`Reminders` · `Chat` · `Talk` · `Memory` · `Settings`)**:
+  - **Talk** *(default)*: Text-free voice screen with the `7px` ASCII Orb, circular mic button, and separate floating **Voice History**.
+  - **Chat**: Text-only conversations with Spacebar/mic voice-to-text (optional auto-send in Settings), **New Chat**, and floating **Chat History**.
+  - **Reminders**: Create, view, and complete tasks with due times—checked every `30s` in the background with native Windows toast notifications and spoken alerts.
+- **Multi-Provider LLM Gateway**: **`groq` > `freemodel` > `gemini`** automatic failover (including mid-turn tool-call failover), intent-based tool filtering (`0–5` tools per turn), and fast-path action confirmations.
+- **Local Voice STT & Neural TTS**:
+  - Local `faster-whisper` (`tiny.en` wake word + `base.en` commands) with bundled `ffmpeg-static`, echo cancellation, and confidence filtering.
+  - **Kokoro (`kokoro-onnx` `int8`)** local neural voices (10-minute keep-warm / idle-sleep lifecycle + 8 instant preview WAVs) and streaming **`edge-tts`**, with voice-scoped RAM caching (`0ms` greeting hits) and auto-listen on follow-up questions.
 - **Controlled App Launcher**: Explicit `apps.json` allowlist managed through **Settings → Apps** (Start Menu & Steam scanner + `.exe` picker + voice aliases).
 - **Spotify, YouTube & Volume Control**:
   - Auto-play songs and personal playlists on Spotify via **OAuth PKCE** (no client secret needed).
   - Open top matching YouTube videos directly in Brave Browser.
   - System-wide playback controls (`play_pause`, `next`, `previous`) and **1–10 master volume** + deterministic **mute/unmute**.
-- **Personalization & Privacy**: Custom user name (defaults to `"Boss"`), Light/Dark/System themes, voice preview, Privacy Mode (mutes mic hardware), and SQLite-backed conversation history & personal memory.
+- **Web, Files & Personal Memory**: Live web search, Brave bookmarks, headless Playwright browser tools, local file search & PDF/text summarization, and SQLite-backed personal memory.
+- **Personalization & Privacy**: Custom user name (defaults to `"Boss"`), Dark (black & crimson) / Light / System themes, and **Privacy Mode** (mutes mic via voice *"turn on privacy mode"*, header, or tray).
 
 ---
 
 ## Installation
 
 ### Option 1: Windows Installer (GitHub Releases — Recommended)
-1. Download **`Quixi Setup.exe`** from the [**Releases**](../../releases) page.
-2. Run the installer and launch **Quixi** from the Start Menu (or pin it to your Taskbar).
-3. Open **Settings** (gear icon) → **General** → **API Keys & AI Provider** to add your API keys (see below).
+1. Download **`Quixi Setup.exe`** from the [**Releases**](../../releases) page and run it.
+2. Launch **Quixi** from the Start Menu (or pin it to your Taskbar).
+3. **Add API Keys**: Open **Settings** (in the bottom pill) → **General** → **API Keys & AI Provider** and save your Groq / FreeModel / Gemini key (see below).
+4. **Enable Voice Engine** *(1-click, requires [Python 3.11+](https://www.python.org/downloads/) with "Add python.exe to PATH" checked)*:
+   - Open **Settings → Voice** and click **Setup Voice Engine** to install Whisper STT, Edge TTS, and Kokoro TTS automatically, then relaunch Quixi.
 
 ### Option 2: Run from Source
 **Prerequisites:** Windows 10/11, Node.js (v20+), Python 3.11+
@@ -40,11 +49,11 @@ npm.cmd --prefix frontend install
 npm.cmd --prefix frontend run build
 npm.cmd --prefix desktop install
 
-# 2. Set up local Python environment for Whisper STT & edge-tts
+# 2. Set up local Python environment for Whisper STT, Edge TTS & Kokoro TTS
 python -m venv voice\.venv
-voice\.venv\Scripts\pip install faster-whisper edge-tts
+voice\.venv\Scripts\pip install faster-whisper edge-tts kokoro-onnx
 
-# 3. Launch Quixi (or use `run background` to start in system tray)
+# 3. Launch Quixi (or pass --background to start in system tray)
 npm.cmd --prefix desktop start
 ```
 
@@ -55,7 +64,7 @@ npm.cmd --prefix desktop start
 You can configure keys **directly inside the app** (no `.env` editing required) or via `backend/.env` when running from source:
 
 ### In the App (Recommended for Installer & Source)
-1. Open **Quixi** → click the **Settings** (gear) icon → **General** → **API Keys & AI Provider**.
+1. Open **Quixi** → **Settings** (bottom pill) → **General** → **API Keys & AI Provider**.
 2. Add at least one LLM key:
    - **Groq API Key**: Get a free key at [console.groq.com](https://console.groq.com) (`gsk_...`).
    - **FreeModel API Key**: Get a key at [freemodel.in](https://freemodel.in) (`fm_...`).
