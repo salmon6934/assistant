@@ -5,6 +5,7 @@ import { useGSAP } from '@gsap/react';
 gsap.registerPlugin(useGSAP);
 
 const NAV_ITEMS = [
+  { id: 'interview', label: 'Interview' },
   { id: 'reminders', label: 'Reminders' },
   { id: 'chat', label: 'Chat' },
   { id: 'talk', label: 'Talk' },

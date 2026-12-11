@@ -12,6 +12,7 @@ const router = Router();
 const ALLOWED_STT_MODELS = new Set(['tiny.en', 'base.en', 'small.en']);
 const CANCEL_PHRASE_RE =
   /^(?:no+|nope|nothing|do nothing|false alarm|never\s*mind|cancel|stop|ignore|ignore that|sorry|my bad|not you|dismiss|go back to sleep|shut up)[.!?,\s]*$/i;
+const ENTER_INTERVIEW_RE = /\b(?:enter|open|start|switch\s+to|go\s+to)\s+interview(?:\s+mode)?\b/i;
 
 router.get('/status', (_req, res) => {
   res.json({
@@ -86,6 +87,24 @@ router.post(
           conversationId: activeConversationId,
           transcript,
           reply: '',
+          toolsUsed: [],
+          latency: {
+            sttMs: sttResult.latencyMs,
+            llmMs: 0,
+            totalMs: Date.now() - totalStart,
+          },
+          timestamp: new Date().toISOString(),
+        });
+      }
+
+      if (ENTER_INTERVIEW_RE.test(transcript)) {
+        return res.json({
+          conversationId: activeConversationId,
+          transcript,
+          reply: 'Entering interview mode.',
+          expectsFollowUp: false,
+          responseStatus: 'answered',
+          clientAction: { navigateSection: 'interview' },
           toolsUsed: [],
           latency: {
             sttMs: sttResult.latencyMs,

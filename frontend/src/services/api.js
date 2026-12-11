@@ -364,3 +364,68 @@ export async function setupVoiceEngine() {
   }
   return data;
 }
+
+export async function fetchInterviewSessions(limit = 30) {
+  const res = await fetch(`${API_BASE_URL}/api/interview/sessions?limit=${limit}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error?.message || 'Failed to load interview sessions.');
+  return Array.isArray(data?.sessions) ? data.sessions : [];
+}
+
+export async function createInterviewSession(payload) {
+  const res = await fetch(`${API_BASE_URL}/api/interview/sessions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error?.message || 'Failed to start interview session.');
+  return data;
+}
+
+export async function fetchInterviewSession(id) {
+  const res = await fetch(`${API_BASE_URL}/api/interview/sessions/${encodeURIComponent(id)}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error?.message || 'Failed to load interview session.');
+  return data;
+}
+
+export async function submitInterviewAnswer(id, answer) {
+  const res = await fetch(`${API_BASE_URL}/api/interview/sessions/${encodeURIComponent(id)}/answer`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ answer }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error?.message || 'Failed to submit interview answer.');
+  return data;
+}
+
+export async function finishInterviewSession(id) {
+  const res = await fetch(`${API_BASE_URL}/api/interview/sessions/${encodeURIComponent(id)}/finish`, {
+    method: 'POST',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error?.message || 'Failed to finish interview session.');
+  return data;
+}
+
+export async function deleteInterviewSession(id) {
+  const res = await fetch(`${API_BASE_URL}/api/interview/sessions/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error?.message || 'Failed to delete interview session.');
+  return data;
+}
+
+export async function parseInterviewResumeFile(file) {
+  const res = await fetch(`${API_BASE_URL}/api/interview/parse-resume`, {
+    method: 'POST',
+    headers: { 'Content-Type': file.type || 'application/octet-stream' },
+    body: file,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error?.message || 'Failed to read resume file.');
+  return String(data?.text || '');
+}

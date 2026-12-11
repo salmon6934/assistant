@@ -271,7 +271,8 @@
     const WAKE_WORD_RE = /\b(?:hey|hi|hello|ok|okay|o\.?k\.?|take)[,\s]+(?:quixi|quixy|quixey|quixie|quix\s*i|quicksy|quicks\s*y|kwiksy|kwik\s*see|quickie|quick\s*see|quick\s*si|quick\s*c|quick\s*z|quick\s*say|kicksy|kicks\s*y|creeksy|pixie|dixie|dixy|fixie|trixie|rixie|wicky)\b[,:\s]*/i;
     const CANCEL_PHRASE_RE = /^(?:no+|nope|nothing|to nothing|do nothing|false alarm|never\s*mind|cancel|stop|ignore|ignore that|sorry|my bad|not you|dismiss|go back to sleep|shut up)[.!?,\s]*$/i;
     const PRIVACY_ON_RE = /\b(?:turn\s+on|enable|activate|enter|switch\s+to|start)\s+privacy(?:\s+mode)?\b/i;
-    const SPEECH_RMS_THRESHOLD = 0.045;
+    const ENTER_INTERVIEW_RE = /\b(?:enter|open|start|switch\s+to|go\s+to)\s+interview(?:\s+mode)?\b/i;
+    const SPEECH_RMS_THRESHOLD = 0.030;
     const MIC_AUDIO_CONSTRAINTS = {
       echoCancellation: true,
       noiseSuppression: true,
@@ -312,7 +313,8 @@
     let wakeStream = null;
     let wakeCtx = null;
     let wakeTimer = null;
-    let wakeRecorder = null;
+    let wakeProcessor = null;
+    let wakeGain = null;
     let wakeChecking = false;
 
     function applyState(state = {}) {
@@ -518,12 +520,38 @@
     async function runTextCommand(message) {
       if (busy || !message.trim() || CANCEL_PHRASE_RE.test(message.trim())) return;
       if (PRIVACY_ON_RE.test(message.trim())) {
+        if (ENTER_INTERVIEW_RE.test(message.trim())) {
         busy = true;
+        try {
+          await desktop?.openSection?.('interview');
+          if (settings.spokenResponsesEnabled && settings.autoSpeechPlayback) {
+            await playTts('Entering interview mode.');
+          }
+        } finally {
+          busy = false;
+          await desktop?.setOverlayState({ phase: 'idle' });
+        }
+        return;
+      }
+      busy = true;
         try {
           if (settings.spokenResponsesEnabled && settings.autoSpeechPlayback) {
             await playTts('Privacy mode enabled.');
           }
           await desktop?.updateSettings?.({ privacyMode: true });
+        } finally {
+          busy = false;
+          await desktop?.setOverlayState({ phase: 'idle' });
+        }
+        return;
+      }
+      if (ENTER_INTERVIEW_RE.test(message.trim())) {
+        busy = true;
+        try {
+          await desktop?.openSection?.('interview');
+          if (settings.spokenResponsesEnabled && settings.autoSpeechPlayback) {
+            await playTts('Entering interview mode.');
+          }
         } finally {
           busy = false;
           await desktop?.setOverlayState({ phase: 'idle' });
@@ -565,6 +593,9 @@
         if (typeof data?.clientAction?.privacyMode === 'boolean') {
           await desktop?.updateSettings?.({ privacyMode: data.clientAction.privacyMode });
         }
+        if (data?.clientAction?.navigateSection) {
+          await desktop?.openSection?.(data.clientAction.navigateSection);
+        }
         shouldFollowUp = Boolean(data?.expectsFollowUp) && !settings.privacyMode && !data?.clientAction?.privacyMode;
       } catch {
         // Ignore transient chat errors
@@ -580,6 +611,19 @@
 
     async function captureAndConverse({ isFollowUp = false, followUpDepth = 0 } = {}) {
       if (busy || settings.privacyMode) return;
+      if (ENTER_INTERVIEW_RE.test(message.trim())) {
+        busy = true;
+        try {
+          await desktop?.openSection?.('interview');
+          if (settings.spokenResponsesEnabled && settings.autoSpeechPlayback) {
+            await playTts('Entering interview mode.');
+          }
+        } finally {
+          busy = false;
+          await desktop?.setOverlayState({ phase: 'idle' });
+        }
+        return;
+      }
       busy = true;
       let stream = null;
       let ctx = null;
@@ -687,6 +731,9 @@
         if (typeof data?.clientAction?.privacyMode === 'boolean') {
           await desktop?.updateSettings?.({ privacyMode: data.clientAction.privacyMode });
         }
+        if (data?.clientAction?.navigateSection) {
+          await desktop?.openSection?.(data.clientAction.navigateSection);
+        }
         shouldFollowUp =
           Boolean(data?.expectsFollowUp) &&
           !settings.privacyMode &&
@@ -715,12 +762,19 @@
         clearInterval(wakeTimer);
         wakeTimer = null;
       }
-      if (wakeRecorder && wakeRecorder.state === 'recording') {
+      if (wakeProcessor) {
         try {
-          wakeRecorder.stop();
+          wakeProcessor.disconnect();
+          wakeProcessor.onaudioprocess = null;
         } catch { }
+        wakeProcessor = null;
       }
-      wakeRecorder = null;
+      if (wakeGain) {
+        try {
+          wakeGain.disconnect();
+        } catch { }
+        wakeGain = null;
+      }
       if (wakeCtx) {
         wakeCtx.close().catch(() => { });
         wakeCtx = null;
@@ -731,10 +785,60 @@
       }
     }
 
+    function encodeWav16k(floatChunks, inputSampleRate) {
+      let totalInput = 0;
+      for (const c of floatChunks) totalInput += c.length;
+      if (totalInput === 0) return new Blob([], { type: 'audio/wav' });
+
+      const merged = new Float32Array(totalInput);
+      let offset = 0;
+      for (const c of floatChunks) {
+        merged.set(c, offset);
+        offset += c.length;
+      }
+
+      const targetRate = 16000;
+      const ratio = inputSampleRate / targetRate;
+      const outLength = Math.max(1, Math.floor(totalInput / ratio));
+      const buffer = new ArrayBuffer(44 + outLength * 2);
+      const view = new DataView(buffer);
+      const writeStr = (pos, str) => {
+        for (let i = 0; i < str.length; i += 1) view.setUint8(pos + i, str.charCodeAt(i));
+      };
+
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + outLength * 2, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, targetRate, true);
+      view.setUint32(28, targetRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, outLength * 2, true);
+
+      let bytePos = 44;
+      for (let i = 0; i < outLength; i += 1) {
+        const idx = i * ratio;
+        const i0 = Math.floor(idx);
+        const i1 = Math.min(totalInput - 1, i0 + 1);
+        const frac = idx - i0;
+        const sample = merged[i0] + (merged[i1] - merged[i0]) * frac;
+        const clamped = Math.max(-1, Math.min(1, sample));
+        view.setInt16(bytePos, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+        bytePos += 2;
+      }
+
+      return new Blob([buffer], { type: 'audio/wav' });
+    }
+
     async function startWakeListener() {
       stopWakeListener();
       if (!settings.wakeWordEnabled || settings.privacyMode) return;
-      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return;
+      if (!navigator.mediaDevices?.getUserMedia) return;
 
       try {
         wakeStream = await navigator.mediaDevices.getUserMedia({ audio: MIC_AUDIO_CONSTRAINTS });
@@ -743,116 +847,118 @@
         if (wakeCtx.state === 'suspended') {
           await wakeCtx.resume();
         }
-        desktop?.logWake?.(`wake_listener_started state=${wakeCtx.state}`);
+        desktop?.logWake?.(`wake_listener_started state=${wakeCtx.state} sr=${wakeCtx.sampleRate}`);
         const source = wakeCtx.createMediaStreamSource(wakeStream);
-        const analyser = wakeCtx.createAnalyser();
-        analyser.fftSize = 512;
-        source.connect(analyser);
-        const buf = new Uint8Array(analyser.fftSize);
-        const mimeType = getMimeType();
+        wakeProcessor = wakeCtx.createScriptProcessor(2048, 1, 1);
+        wakeGain = wakeCtx.createGain();
+        wakeGain.gain.value = 0;
+        source.connect(wakeProcessor);
+        wakeProcessor.connect(wakeGain);
+        wakeGain.connect(wakeCtx.destination);
 
-        let chunks = [];
+        const preRollMaxChunks = Math.max(4, Math.ceil((0.55 * wakeCtx.sampleRate) / 2048));
+        const preRollChunks = [];
+        let capturedChunks = [];
         let capturing = false;
         let captureStartMs = 0;
         let lastSpeechMs = 0;
         let peakRms = 0;
 
-        wakeTimer = setInterval(() => {
-          if (wakeCtx && wakeCtx.state === 'suspended') {
-            wakeCtx.resume().catch(() => { });
-          }
-          if (busy || mainRecording || wakeChecking || settings.privacyMode || !settings.wakeWordEnabled) {
-            if (capturing && wakeRecorder?.state === 'recording') {
-              try {
-                wakeRecorder.stop();
-              } catch { }
+        async function processWakeBlob(blob, capturedPeakRms, speechDurationMs) {
+          if (busy || mainRecording || settings.privacyMode || speechDurationMs < 200 || blob.size < 4000) return;
+          wakeChecking = true;
+          try {
+            const res = await fetch(`${backendUrl}/api/voice/transcribe?model=tiny.en`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'audio/wav' },
+              body: blob,
+            });
+            if (!res.ok) {
+              desktop?.logWake?.(`transcribe_http_${res.status}`);
+              return;
             }
+            const data = await res.json();
+            const text = (data?.text || '').trim();
+            desktop?.logWake?.(`transcribed="${text}" rms=${capturedPeakRms.toFixed(3)} dur=${speechDurationMs}ms`);
+            const match = WAKE_WORD_RE.exec(text);
+            if (match) {
+              const trailing = text.slice(match.index + match[0].length).trim();
+              if (trailing.length >= 2) {
+                await runTextCommand(trailing);
+              } else {
+                await desktop?.setOverlayState({
+                  phase: 'listening',
+                  title: 'Quixi is listening...',
+                  subtitle: 'Speak your command',
+                  level: 0.35,
+                });
+                if (settings.greetingEnabled && settings.spokenResponsesEnabled) {
+                  void playTts(`Yes ${settings.userName || 'Boss'}?`, {
+                    playbackRate: 1.3,
+                    skipOverlayState: true,
+                  });
+                }
+                await captureAndConverse();
+              }
+            }
+          } catch (err) {
+            desktop?.logWake?.(`transcribe_err=${err?.message || err}`);
+          } finally {
+            wakeChecking = false;
+          }
+        }
+
+        wakeProcessor.onaudioprocess = (event) => {
+          const input = event.inputBuffer.getChannelData(0);
+          let sum = 0;
+          for (let i = 0; i < input.length; i += 1) {
+            sum += input[i] * input[i];
+          }
+          const rms = Math.sqrt(sum / input.length);
+          const frameCopy = new Float32Array(input);
+
+          if (busy || mainRecording || wakeChecking || settings.privacyMode || !settings.wakeWordEnabled) {
+            capturing = false;
+            capturedChunks = [];
+            preRollChunks.push(frameCopy);
+            if (preRollChunks.length > preRollMaxChunks) preRollChunks.shift();
             return;
           }
 
-          const rms = computeRms(analyser, buf);
           const now = Date.now();
-
           if (!capturing) {
+            preRollChunks.push(frameCopy);
+            if (preRollChunks.length > preRollMaxChunks) preRollChunks.shift();
             if (rms >= SPEECH_RMS_THRESHOLD) {
               capturing = true;
               captureStartMs = now;
               lastSpeechMs = now;
               peakRms = rms;
-              chunks = [];
-              wakeRecorder = mimeType
-                ? new MediaRecorder(wakeStream, { mimeType })
-                : new MediaRecorder(wakeStream);
-              wakeRecorder.ondataavailable = (e) => {
-                if (e.data && e.data.size > 0) chunks.push(e.data);
-              };
-              wakeRecorder.onstop = async () => {
-                const speechDurationMs = lastSpeechMs - captureStartMs;
-                const capturedPeakRms = peakRms;
-                const blob = new Blob(chunks, { type: wakeRecorder?.mimeType || 'audio/webm' });
-                chunks = [];
-                capturing = false;
-                if (busy || mainRecording || settings.privacyMode || speechDurationMs < 200 || blob.size < 1200) return;
-
-                wakeChecking = true;
-                try {
-                  const res = await fetch(`${backendUrl}/api/voice/transcribe?model=tiny.en`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': blob.type || 'audio/webm' },
-                    body: blob,
-                  });
-                  if (!res.ok) {
-                    desktop?.logWake?.(`transcribe_http_${res.status}`);
-                    return;
-                  }
-                  if (!res.ok) return;
-                  const data = await res.json();
-                  const text = (data?.text || '').trim();
-                  desktop?.logWake?.(`transcribed="${text}" rms=${capturedPeakRms.toFixed(3)} dur=${speechDurationMs}ms`);
-                  const match = WAKE_WORD_RE.exec(text);
-                  if (match) {
-                    const trailing = text.slice(match.index + match[0].length).trim();
-                    if (trailing.length >= 2) {
-                      await runTextCommand(trailing);
-                    } else {
-                      await desktop?.setOverlayState({
-                        phase: 'listening',
-                        title: 'Quixi is listening...',
-                        subtitle: 'Speak your command',
-                        level: 0.35,
-                      });
-                      if (settings.greetingEnabled && settings.spokenResponsesEnabled) {
-                        void playTts(`Yes ${settings.userName || 'Boss'}?`, {
-                          playbackRate: 1.3,
-                          skipOverlayState: true,
-                        });
-                      }
-                      await captureAndConverse();
-                    }
-                  }
-                } catch (err) {
-                  desktop?.logWake?.(`transcribe_err=${err?.message || err}`);
-                } finally {
-                  wakeChecking = false;
-                }
-              };
-              wakeRecorder.start(250);
+              capturedChunks = preRollChunks.slice();
             }
             return;
           }
 
+          capturedChunks.push(frameCopy);
           if (rms > peakRms) peakRms = rms;
           if (rms >= SPEECH_RMS_THRESHOLD) {
             lastSpeechMs = now;
           }
-          if (now - lastSpeechMs >= 400 || now - captureStartMs >= 2200) {
-            if (wakeRecorder?.state === 'recording') {
-              try {
-                wakeRecorder.stop();
-              } catch { }
-            }
+          if (now - lastSpeechMs >= 450 || now - captureStartMs >= 2400) {
+            const speechDurationMs = lastSpeechMs - captureStartMs;
+            const capturedPeakRms = peakRms;
+            const wavBlob = encodeWav16k(capturedChunks, wakeCtx?.sampleRate || 48000);
+            capturing = false;
+            capturedChunks = [];
+            void processWakeBlob(wavBlob, capturedPeakRms, speechDurationMs);
           }
-        }, 100);
+        };
+
+        wakeTimer = setInterval(() => {
+          if (wakeCtx && wakeCtx.state === 'suspended') {
+            wakeCtx.resume().catch(() => { });
+          }
+        }, 1000);
       } catch (err) {
         desktop?.logWake?.(`wake_start_err=${err?.message || err}`);
         stopWakeListener();

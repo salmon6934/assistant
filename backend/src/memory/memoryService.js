@@ -1,11 +1,15 @@
 import { getDb } from '../database/db.js';
 
 export const ALLOWED_MEMORY_CATEGORIES = [
+  'general',
+  'personal',
+  'files',
+  'app',
+  'website',
   'preference',
   'profile',
   'project',
   'workflow',
-  'general',
 ];
 
 const STOPWORDS = new Set([

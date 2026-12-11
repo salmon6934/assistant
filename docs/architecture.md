@@ -41,13 +41,16 @@ Quixi is split into three cooperating layers: an **Electron desktop shell**, a *
 ## 2. Backend (`backend/src/`)
 
 - **Database (`database/db.js`, `database/migrations.js`)**:
-  - Uses Node's built-in `node:sqlite` (`DatabaseSync`) with migrations v1–v6:
+  - Uses Node's built-in `node:sqlite` (`DatabaseSync`) with migrations v1–v8:
     - v1: `notes`, `tasks`
     - v2: `conversations`, `messages`, `memories`
     - v3: `oauth_tokens` (Spotify PKCE tokens)
     - v4: `app_settings` (runtime API keys & default provider)
     - v5: `reminded_at` + `idx_tasks_due_reminders` on `tasks` (proactive reminders)
     - v6: `channel` (`'chat'` vs `'voice'`) + `idx_conversations_channel_updated` on `conversations`
+    - v7–v8: `interview_sessions` (role, difficulty, `job_description`, `resume_text`, report) and `interview_turns` (Task 6.1)
+- **Interview Mode (`interview/interviewLlm.js`, `interview/interviewService.js`, `routes/interview.js`)**:
+  - Uses `FREEMODEL_API_KEY2` exclusively (`config.freemodelApiKey2`) via `/api/interview/*` to generate JD/resume-tailored questions, evaluate answers (`1–10`), issue adaptive 1-step follow-ups, parse PDF/TXT resumes (`/api/interview/parse-resume`), and produce final reports (`resumeScore`, `interviewPerformance`, `knowledge`, `speakingSkills`, `acceptanceProbability`, `insights`).
 - **LLM Gateway (`llm/gateway.js`, `llm/failover.js`, `llm/providers/`)**:
   - Supports **Groq** (`openai/gpt-oss-120b`), **FreeModel** (`deepseek-v4.1-flash-1017` via `https://freemodel.in/v1`), and **Google Gemini** (`gemini-3.5-flash-lite`) in default failover order **`groq` > `freemodel` > `gemini`**, with normalized tool-calling, retries, cooldowns, and automatic mid-turn failover.
   - `gemini.js` normalizes `ARRAY` schemas (`items` fallback) and serializes cross-provider tool calls (without `thoughtSignature`) as text context so mid-turn failover succeeds.
@@ -63,7 +66,8 @@ Quixi is split into three cooperating layers: an **Electron desktop shell**, a *
 
 - Built with **React 19**, **Vite 6**, **Tailwind CSS v4**, **Framer Motion**, **Lucide icons**, and **GSAP** in a black & crimson/ruby theme (`#080708` / `#C03040` / `#D04050`) matching Quixi's custom logo (`frontend/public/logo.png`).
 - **Navigation & Views**:
-  - **`FloatingNavPill.jsx`**: Bottom-centered GSAP-animated segmented pill (`Reminders`, `Chat`, `Talk`, `Memory`, `Settings`), defaulting to **`Talk`**, synced via `ResizeObserver` and `document.fonts.ready`.
+  - **`FloatingNavPill.jsx`**: Bottom-centered GSAP-animated segmented pill (`Interview`, `Reminders`, `Chat`, `Talk`, `Memory`, `Settings`), defaulting to **`Talk`**, synced via `ResizeObserver` and `document.fonts.ready`.
+  - **`InterviewView.jsx`**: Dedicated interview practice mode with JD/resume inputs (paste or PDF/TXT upload), difficulty selection, hands-free turn-by-turn voice loop, session history, and final performance report.
   - **`TalkView.jsx` + `AsciiOrb.jsx`**: Text-free voice screen with `7px` crimson `<canvas>` `AsciiOrb` (`idle`, `listening`, `thinking`, `speaking`), circular mic-only button, and floating **Voice History** modal (`channel = 'voice'`) triggered from `ChatHeader`.
   - **Chat**: Text-only chat (no TTS playback) with Spacebar/mic voice-to-text into the input box (or auto-send via `autoSendChatVoice`), **New Chat**, and floating **Chat History** modal (`channel = 'chat'`) in `ChatHeader`.
   - **`RemindersView.jsx`**: Inline task & reminder manager (`Pending`, `Completed`, `All`) paired with the `30s` desktop reminder poller.

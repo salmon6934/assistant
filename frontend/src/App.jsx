@@ -6,6 +6,7 @@ import MessageList from './components/MessageList.jsx';
 import ChatInput from './components/ChatInput.jsx';
 import TalkView from './components/TalkView.jsx';
 import RemindersView from './components/RemindersView.jsx';
+import InterviewView from './components/InterviewView.jsx';
 import MemoryDrawer from './components/MemoryDrawer.jsx';
 import SettingsDrawer from './components/SettingsDrawer.jsx';
 import {
@@ -167,6 +168,9 @@ export default function App() {
         if (typeof data?.clientAction?.privacyMode === 'boolean') {
           updateSettings({ privacyMode: data.clientAction.privacyMode });
         }
+        if (data?.clientAction?.navigateSection) {
+          setActiveSection(data.clientAction.navigateSection);
+        }
         replyToSpeak = data.reply || '';
         shouldFollowUp =
           Boolean(data.expectsFollowUp) &&
@@ -243,8 +247,14 @@ export default function App() {
       }
       refreshChannelLists();
     });
+    const unsubNav = window.assistantDesktop.onNavigateSection?.((section) => {
+      if (typeof section === 'string' && section.trim()) {
+        setActiveSection(section.trim());
+      }
+    });
     return () => {
       unsubConv?.();
+      unsubNav?.();
     };
   }, [isElectron, refreshChannelLists, refreshVoiceMessages, voiceConversationId]);
 
@@ -495,6 +505,14 @@ export default function App() {
       )}
 
       {activeSection === 'reminders' && <RemindersView />}
+
+      {activeSection === 'interview' && (
+        <InterviewView
+          onSpeakText={(text) => speech.speak(text, { force: true })}
+          onStopSpeaking={() => speech.stop()}
+          isSpeaking={speech.isSpeaking}
+        />
+      )}
 
       {activeSection === 'memory' && (
         <MemoryDrawer

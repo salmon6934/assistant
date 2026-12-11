@@ -4,15 +4,19 @@ Quixi supports hands-free wake-word activation, global shortcut listening, push-
 
 ---
 
-## 1. Wake Word (`"Quixi"` / `"Hey Quixi"` / `"OK Quixi"`)
+## 1. Wake Word (`"Hey Quixi"` / `"OK Quixi"` / `"Hi Quixi"`)
 
 - **Always-ready background listener** (`desktop/overlay.html`):
-  - Uses a lightweight `AudioContext` + `AnalyserNode` polling mic RMS volume every `100ms` (~0% idle CPU; Whisper is **not** called during silence) with the `108×108` crimson `AsciiOrb` and chunked floating spoken captions (`4–5` words synced to playback).
-  - **Speaker echo & noise filtering**: Requests `echoCancellation: true`, `noiseSuppression: true`, and `autoGainControl: true` on `getUserMedia()`, requires **`250ms+`** of speech above `SPEECH_RMS_THRESHOLD = 0.025`, and discards `tiny.en` wake segments with `no_speech_prob > 0.55` or `avg_logprob < -0.95` in `voice/voice_worker.py` (with an empty `--prompt` on `tiny.en` to prevent wake hallucinations).
-  - **Wake-word matching**: Allows bare wake only on close matches (`quixi`, `quixy`, `quixey`, `quixie`), while requiring `"Hey"` / `"OK"` before looser aliases (`quicksy`, `kwiksy`, `pixie`, `dixie`, `fixie`, `quickie`, `quick see`, `quick say`, etc.).
+  - Uses a continuous `AudioContext` + `ScriptProcessorNode` (`2048` frames) keeping a **0.55-second pre-roll PCM buffer** in memory (~0% Whisper CPU during silence) with the `108×108` crimson `AsciiOrb` inside a rounded `196×196` dark card and chunked floating captions (`4–5` words synced to playback).
+  - When mic RMS crosses `SPEECH_RMS_THRESHOLD = 0.030`, it captures the pre-roll + speech and encodes a **`16 kHz` mono `audio/wav`** (`encodeWav16k`) so `"Hey"`/`"OK"` is never clipped.
+  - **Speaker echo & noise filtering**: Requests `echoCancellation: true`, `noiseSuppression: true`, and `autoGainControl: true` on `getUserMedia()`, requires `speechDurationMs >= 200` and `blob.size >= 4000`, uses `hotwords="Quixi"` (with empty `initial_prompt` and `condition_on_previous_text=False`) on `tiny.en`, and discards segments with `no_speech_prob > 0.50` or `avg_logprob < -0.85` in `voice/voice_worker.py`.
+  - **Wake-word matching**: `WAKE_WORD_RE` requires a wake prefix (`hey`, `hi`, `hello`, `ok`, `okay`, `take`) + `"Quixi"` (or close phonetic variants), rejecting standalone `"Quixi"` mentions.
+- **Voice shortcuts**:
+  - Saying **"enter interview mode"** switches the main window directly to the **Interview** tab (`desktop:open-section` / `clientAction.navigateSection`).
+  - Saying **"turn on privacy mode"** mutes the mic and disables wake-word listening.
 - **Two ways to speak**:
   - **Single breath**: *"Hey Quixi, open Discord"* → executes immediately.
-  - **Pause after wake word**: *"Hey Quixi"* → Quixi replies *"Yes Boss?"* (using your configured name), shows the animated top-of-screen listening pill, and records your command with a **`1s` silence-stop** threshold.
+  - **Pause after wake word**: *"Hey Quixi"* → Quixi replies *"Yes Boss?"* (non-blocking at `1.3×` playback speed so you can speak immediately), shows the animated listening orb, and records your command with a **`1s` silence-stop** threshold.
   - **Cancel / false-wake phrases**: Saying `"nothing"`, `"do nothing"`, `"false alarm"`, `"never mind"`, etc. cancels before calling the LLM and returns silently to background mode.
   - **Silent timeout**: If no speech is detected within `4s`, Quixi skips STT/LLM and silently returns to background mode.
 - **Auto-listen on follow-up questions**:

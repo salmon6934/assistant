@@ -13,6 +13,7 @@ import voiceRouter from './routes/voice.js';
 import appsRouter from './routes/apps.js';
 import spotifyRouter from './routes/spotify.js';
 import settingsRouter from './routes/settings.js';
+import interviewRouter from './routes/interview.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
 
 export function createApp() {
@@ -42,6 +43,7 @@ export function createApp() {
   app.use('/api/apps', appsRouter);
   app.use('/api/spotify', spotifyRouter);
   app.use('/api/settings', settingsRouter);
+  app.use('/api/interview', interviewRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

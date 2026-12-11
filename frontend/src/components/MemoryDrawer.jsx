@@ -7,7 +7,17 @@ import {
   updateMemory,
 } from '../services/api.js';
 
-const CATEGORIES = ['preference', 'profile', 'project', 'workflow', 'general'];
+const CATEGORIES = [
+  'general',
+  'personal',
+  'files',
+  'app',
+  'website',
+  'preference',
+  'profile',
+  'project',
+  'workflow',
+];
 
 export default function MemoryDrawer({ isOpen, onClose, inline = false }) {
   const [memories, setMemories] = useState([]);
@@ -15,12 +25,13 @@ export default function MemoryDrawer({ isOpen, onClose, inline = false }) {
   const [error, setError] = useState(null);
 
   const [newKey, setNewKey] = useState('');
-  const [newCategory, setNewCategory] = useState('preference');
+  const [newCategory, setNewCategory] = useState('general');
   const [newContent, setNewContent] = useState('');
   const [saving, setSaving] = useState(false);
 
   const [editingId, setEditingId] = useState(null);
   const [editKey, setEditKey] = useState('');
+  const [editCategory, setEditCategory] = useState('general');
   const [editContent, setEditContent] = useState('');
 
   useEffect(() => {
@@ -69,6 +80,7 @@ export default function MemoryDrawer({ isOpen, onClose, inline = false }) {
   const startEdit = (mem) => {
     setEditingId(mem.id);
     setEditKey(mem.key);
+    setEditCategory(mem.category || 'general');
     setEditContent(mem.content);
   };
 
@@ -78,6 +90,7 @@ export default function MemoryDrawer({ isOpen, onClose, inline = false }) {
     try {
       const updated = await updateMemory(id, {
         key: editKey.trim(),
+        category: editCategory,
         content: editContent.trim(),
       });
       setMemories((prev) => prev.map((m) => (m.id === id ? updated : m)));
@@ -128,19 +141,19 @@ export default function MemoryDrawer({ isOpen, onClose, inline = false }) {
       </header>
 
         <form onSubmit={handleCreate} className="border-b border-[#2d1b21] bg-[#140e10] p-4">
-          <div className="mb-2 flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
               value={newKey}
               onChange={(e) => setNewKey(e.target.value)}
-              placeholder="Label (e.g. preferred_browser)"
-              className="flex-1 rounded-lg border border-[#2d1b21] bg-[#080708] px-3 py-1.5 text-sm text-[#f5eded] outline-none focus:border-[#d04050]"
-              aria-label="Memory label"
+              placeholder="Key (e.g. resume_location)"
+              className="rounded-lg border border-[#2d1b21] bg-[#080708] px-3 py-1.5 text-sm text-[#f5eded] outline-none focus:border-[#d04050] sm:w-44"
+              aria-label="Memory key"
             />
             <select
               value={newCategory}
               onChange={(e) => setNewCategory(e.target.value)}
-              className="rounded-lg border border-[#2d1b21] bg-[#080708] px-2.5 py-1.5 text-xs text-[#f5eded] outline-none focus:border-[#d04050]"
+              className="rounded-lg border border-[#2d1b21] bg-[#080708] px-2.5 py-1.5 text-xs capitalize text-[#f5eded] outline-none focus:border-[#d04050]"
               aria-label="Memory category"
             >
               {CATEGORIES.map((c) => (
@@ -149,20 +162,18 @@ export default function MemoryDrawer({ isOpen, onClose, inline = false }) {
                 </option>
               ))}
             </select>
-          </div>
-          <div className="flex gap-2">
             <input
               type="text"
               value={newContent}
               onChange={(e) => setNewContent(e.target.value)}
-              placeholder="Fact or preference to remember..."
+              placeholder="Content (what to remember...)"
               className="flex-1 rounded-lg border border-[#2d1b21] bg-[#080708] px-3 py-1.5 text-sm text-[#f5eded] outline-none focus:border-[#d04050]"
               aria-label="Memory content"
             />
             <button
               type="submit"
               disabled={!newKey.trim() || !newContent.trim() || saving}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#c03040] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg bg-[#c03040] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#d04050] disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Plus size={14} aria-hidden="true" />
               <span>Add</span>
@@ -193,12 +204,26 @@ export default function MemoryDrawer({ isOpen, onClose, inline = false }) {
                 >
                   {editingId === mem.id ? (
                     <div className="flex flex-col gap-2">
-                      <input
-                        type="text"
-                        value={editKey}
-                        onChange={(e) => setEditKey(e.target.value)}
-                        className="rounded-md border border-[#472933] bg-[#080708] px-2.5 py-1 text-xs font-medium text-[#f5eded]"
-                      />
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={editKey}
+                          onChange={(e) => setEditKey(e.target.value)}
+                          className="flex-1 rounded-md border border-[#472933] bg-[#080708] px-2.5 py-1 text-xs font-medium text-[#f5eded]"
+                        />
+                        <select
+                          value={editCategory}
+                          onChange={(e) => setEditCategory(e.target.value)}
+                          className="rounded-md border border-[#472933] bg-[#080708] px-2 py-1 text-xs capitalize text-[#f5eded]"
+                          aria-label="Edit memory category"
+                        >
+                          {CATEGORIES.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                       <textarea
                         rows={2}
                         value={editContent}
@@ -216,7 +241,7 @@ export default function MemoryDrawer({ isOpen, onClose, inline = false }) {
                         <button
                           type="button"
                           onClick={() => handleSaveEdit(mem.id)}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[#c03040] px-2.5 py-1 text-xs text-white hover:bg-[#1d4ed8]"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[#c03040] px-2.5 py-1 text-xs text-white hover:bg-[#d04050]"
                         >
                           <Check size={12} />
                           <span>Save</span>
@@ -230,7 +255,7 @@ export default function MemoryDrawer({ isOpen, onClose, inline = false }) {
                           <span className="font-mono text-xs font-medium text-[#f08088]">
                             {mem.key}
                           </span>
-                          <span className="rounded bg-[#1d1317] px-1.5 py-0.5 text-[10px] text-[#b89ea4]">
+                          <span className="rounded bg-[#1d1317] px-1.5 py-0.5 text-[10px] capitalize text-[#b89ea4]">
                             {mem.category}
                           </span>
                         </div>

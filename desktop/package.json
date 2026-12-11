@@ -2,7 +2,9 @@
   "name": "aiassistant-desktop",
   "private": true,
   "version": "0.1.0",
-  "description": "Electron desktop shell for the personal AI assistant",
+  "description": "Quixi — Voice-enabled personal desktop AI assistant",
+  "author": "Harsh",
+  "license": "MIT",
   "main": "main.js",
   "type": "module",
   "scripts": {

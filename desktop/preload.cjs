@@ -7,6 +7,7 @@ const VALID_RECEIVE_CHANNELS = new Set([
   'desktop:overlay-state',
   'desktop:conversation-updated',
   'desktop:main-recording',
+  'desktop:navigate-section',
 ]);
 
 function subscribe(channel, callback) {
@@ -31,6 +32,7 @@ contextBridge.exposeInMainWorld('assistantDesktop', {
   setConversationId: (id) => ipcRenderer.invoke('desktop:set-conversation-id', id),
   notifyConversationUpdated: (id) => ipcRenderer.invoke('desktop:notify-conversation-updated', id),
   setMainRecording: (recording) => ipcRenderer.invoke('desktop:set-main-recording', recording),
+  openSection: (section) => ipcRenderer.invoke('desktop:open-section', section),
   pickExecutable: () => ipcRenderer.invoke('desktop:pick-exe'),
   logWake: (msg) => ipcRenderer.invoke('desktop:log-wake', msg),
   onWindowState: (callback) => subscribe('desktop:window-state', callback),
@@ -39,4 +41,5 @@ contextBridge.exposeInMainWorld('assistantDesktop', {
   onOverlayState: (callback) => subscribe('desktop:overlay-state', callback),
   onConversationUpdated: (callback) => subscribe('desktop:conversation-updated', callback),
   onMainRecording: (callback) => subscribe('desktop:main-recording', callback),
+  onNavigateSection: (callback) => subscribe('desktop:navigate-section', callback),
 });

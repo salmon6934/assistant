@@ -76,8 +76,8 @@ export function createMemoryTools(service = memoryService) {
   const deleteMemoryTool = {
     name: 'delete_memory',
     description: 'Deletes a stored persistent memory by numeric ID or exact key.',
-    permissionLevel: 'write',
-    requiresConfirmation: false,
+    permissionLevel: 'confirm',
+    requiresConfirmation: true,
     parameters: {
       type: 'object',
       properties: {

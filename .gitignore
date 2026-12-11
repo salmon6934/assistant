@@ -20,7 +20,11 @@ npm-debug.log*
 
 # Database files
 *.db
+*.db-shm
+*.db-wal
 *.sqlite
+*.sqlite-shm
+*.sqlite-wal
 *.sqlite3
 
 # OS & Editor files

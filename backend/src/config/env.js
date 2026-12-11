@@ -20,6 +20,7 @@ export const config = {
   geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
   geminiModel: (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
   freemodelApiKey: (process.env.FREEMODEL_API_KEY || '').trim(),
+  freemodelApiKey2: (process.env.FREEMODEL_API_KEY2 || process.env.freemodel_api_key2 || '').trim(),
   freemodelModel: (process.env.FREEMODEL_MODEL || 'deepseek-v4.1-flash-1017').trim(),
   freemodelBaseUrl: (process.env.FREEMODEL_BASE_URL || 'https://freemodel.in/v1').trim(),
   maxConversationMessages: Number(process.env.MAX_CONVERSATION_MESSAGES) || 6,

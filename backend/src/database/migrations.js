@@ -128,6 +128,62 @@ export const MIGRATIONS = [
       `);
     },
   },
+  {
+    version: 7,
+    name: 'interview_sessions',
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS interview_sessions (
+          id TEXT PRIMARY KEY,
+          role TEXT NOT NULL,
+          difficulty TEXT NOT NULL,
+          focus_area TEXT NOT NULL DEFAULT '',
+          total_questions INTEGER NOT NULL DEFAULT 5,
+          current_question_index INTEGER NOT NULL DEFAULT 1,
+          status TEXT NOT NULL DEFAULT 'in_progress',
+          overall_score REAL,
+          report_json TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          completed_at TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS interview_turns (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          session_id TEXT NOT NULL,
+          turn_index INTEGER NOT NULL,
+          question_type TEXT NOT NULL DEFAULT 'main',
+          question TEXT NOT NULL,
+          answer TEXT,
+          score INTEGER,
+          feedback TEXT,
+          strengths_json TEXT NOT NULL DEFAULT '[]',
+          improvements_json TEXT NOT NULL DEFAULT '[]',
+          created_at TEXT NOT NULL,
+          answered_at TEXT,
+          FOREIGN KEY (session_id) REFERENCES interview_sessions(id) ON DELETE CASCADE
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_interview_sessions_updated
+          ON interview_sessions(updated_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_interview_turns_session
+          ON interview_turns(session_id, id ASC);
+      `);
+    },
+  },
+  {
+    version: 8,
+    name: 'interview_jd_resume',
+    up(db) {
+      const cols = db.prepare('PRAGMA table_info(interview_sessions)').all();
+      if (!cols.some((c) => c.name === 'job_description')) {
+        db.exec("ALTER TABLE interview_sessions ADD COLUMN job_description TEXT NOT NULL DEFAULT '';");
+      }
+      if (!cols.some((c) => c.name === 'resume_text')) {
+        db.exec("ALTER TABLE interview_sessions ADD COLUMN resume_text TEXT NOT NULL DEFAULT '';");
+      }
+    },
+  },
 ];
 
 export function runMigrations(db) {

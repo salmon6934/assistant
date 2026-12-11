@@ -50,6 +50,7 @@ export function getApprovedSearchDirs() {
     path.join(home, 'Documents'),
     path.join(home, 'Downloads'),
     path.join(home, 'Desktop'),
+    'E:\\Resume',
   ];
 
   return defaults.map((d) => path.resolve(d)).filter((d) => fs.existsSync(d));

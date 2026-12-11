@@ -625,6 +625,12 @@ async function createOverlayWindow() {
   });
 
   overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+  overlayWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  overlayWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    if (!targetUrl.startsWith('file://')) {
+      event.preventDefault();
+    }
+  });
   await overlayWindow.loadFile(OVERLAY_HTML);
   return overlayWindow;
 }
@@ -769,6 +775,14 @@ function registerIpcHandlers() {
   ipcMain.handle('desktop:set-main-recording', (_event, recording) => {
     if (overlayWindow && !overlayWindow.isDestroyed()) {
       overlayWindow.webContents.send('desktop:main-recording', Boolean(recording));
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('desktop:open-section', (_event, section) => {
+    showMainWindow();
+    if (mainWindow && !mainWindow.isDestroyed() && typeof section === 'string' && section.trim()) {
+      mainWindow.webContents.send('desktop:navigate-section', section.trim());
     }
     return { ok: true };
   });

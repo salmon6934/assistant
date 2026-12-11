@@ -90,6 +90,16 @@ export class ToolRegistry {
       return { ok: false, tool: name, error, durationMs: Date.now() - start };
     }
 
+    if (tool.requiresConfirmation && context?.confirmed !== true && validation.value?.confirmed !== true) {
+      const error = {
+        code: 'CONFIRMATION_REQUIRED',
+        message: `Tool "${name}" requires explicit user confirmation before executing.`,
+      };
+      this.logger.warn(`[ToolRegistry] Blocked unconfirmed "${name}"`);
+      this._recordLog({ timestamp, tool: name, ok: false, error, durationMs: Date.now() - start });
+      return { ok: false, tool: name, error, durationMs: Date.now() - start };
+    }
+
     try {
       const result = await tool.execute(validation.value, context);
       const durationMs = Date.now() - start;

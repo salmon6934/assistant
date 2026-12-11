@@ -9,7 +9,8 @@ It lives quietly in your system tray, wakes on **"Hey Quixi"** / **"OK Quixi"** 
 ## Key Features
 
 - **Background Tray Assistant & Floating ASCII Orb**: Starts in the system tray, wakes hands-free (`"Hey Quixi"`) or via `Ctrl+Shift+Space`, and displays a floating top-of-screen ASCII Orb with live chunked captions synced to speech.
-- **Floating Pill UI (`Reminders` · `Chat` · `Talk` · `Memory` · `Settings`)**:
+- **Floating Pill UI (`Interview` · `Reminders` · `Chat` · `Talk` · `Memory` · `Settings`)**:
+  - **Interview**: Practice interviews powered by `FREEMODEL_API_KEY2`, tailored to your **Job Description** and **Resume** (paste or PDF/TXT upload) with a hands-free turn-by-turn voice loop, adaptive follow-ups, session history, and a final report (**Resume Score**, **Performance**, **Knowledge**, **Speaking Skills**, **Acceptance Probability %**, and **3–5 Key Insights**). Say *"enter interview mode"* to open it by voice.
   - **Talk** *(default)*: Text-free voice screen with the `7px` ASCII Orb, circular mic button, and separate floating **Voice History**.
   - **Chat**: Text-only conversations with Spacebar/mic voice-to-text (optional auto-send in Settings), **New Chat**, and floating **Chat History**.
   - **Reminders**: Create, view, and complete tasks with due times—checked every `30s` in the background with native Windows toast notifications and spoken alerts.
@@ -40,8 +41,8 @@ It lives quietly in your system tray, wakes on **"Hey Quixi"** / **"OK Quixi"** 
 **Prerequisites:** Windows 10/11, Node.js (v20+), Python 3.11+
 
 ```powershell
-git clone https://github.com/salmon6934/assistant.git
-cd assistant
+git clone https://github.com/salmon6934/quixi.git
+cd quixi
 
 # 1. Install dependencies & build frontend
 npm.cmd --prefix backend install
@@ -78,10 +79,19 @@ Copy `.env.example` to `backend/.env` and fill in:
 ```env
 GROQ_API_KEY=your_groq_key
 FREEMODEL_API_KEY=your_freemodel_key
+FREEMODEL_API_KEY2=your_interview_freemodel_key
 GEMINI_API_KEY=your_gemini_key
 DEFAULT_LLM_PROVIDER=groq
 SPOTIFY_CLIENT_ID=your_spotify_client_id
 ```
+
+---
+
+## Privacy & Data Boundaries
+
+- **Local by default:** Speech-to-text (`faster-whisper`), local neural TTS (`Kokoro`), SQLite history/memories/tasks/interviews, and file search run locally on your machine.
+- **What leaves your machine:** When you send a chat/voice prompt, run an interview turn, or use `edge-tts` / `search_web`, only the relevant prompt/context (or TTS/search query) is sent to your configured cloud provider (`Groq`, `FreeModel`, `Gemini`, Microsoft Edge TTS, or DuckDuckGo).
+- **Controls:** File tools are restricted to approved directories (`Documents`, `Downloads`, `Desktop`, and configured folders) and skip `.env`/`.ssh`/keys; destructive actions (`delete_memory`, `browser_submit_form`) require confirmation; **Privacy Mode** immediately stops mic and wake-word capture.
 
 ---
 
