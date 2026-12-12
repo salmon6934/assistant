@@ -520,20 +520,7 @@
     async function runTextCommand(message) {
       if (busy || !message.trim() || CANCEL_PHRASE_RE.test(message.trim())) return;
       if (PRIVACY_ON_RE.test(message.trim())) {
-        if (ENTER_INTERVIEW_RE.test(message.trim())) {
         busy = true;
-        try {
-          await desktop?.openSection?.('interview');
-          if (settings.spokenResponsesEnabled && settings.autoSpeechPlayback) {
-            await playTts('Entering interview mode.');
-          }
-        } finally {
-          busy = false;
-          await desktop?.setOverlayState({ phase: 'idle' });
-        }
-        return;
-      }
-      busy = true;
         try {
           if (settings.spokenResponsesEnabled && settings.autoSpeechPlayback) {
             await playTts('Privacy mode enabled.');
@@ -611,19 +598,6 @@
 
     async function captureAndConverse({ isFollowUp = false, followUpDepth = 0 } = {}) {
       if (busy || settings.privacyMode) return;
-      if (ENTER_INTERVIEW_RE.test(message.trim())) {
-        busy = true;
-        try {
-          await desktop?.openSection?.('interview');
-          if (settings.spokenResponsesEnabled && settings.autoSpeechPlayback) {
-            await playTts('Entering interview mode.');
-          }
-        } finally {
-          busy = false;
-          await desktop?.setOverlayState({ phase: 'idle' });
-        }
-        return;
-      }
       busy = true;
       let stream = null;
       let ctx = null;
