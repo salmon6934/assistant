@@ -1,30 +1,30 @@
 # Quixi — Personal Desktop AI Assistant
 
-**Quixi** is a voice-enabled, background-capable personal AI assistant for **Windows 10/11** built with **Electron**, **React + Vite**, **Node.js + Express**, and **SQLite**.
+**Quixi** is a hands-free personal AI assistant for **Windows 10/11** that lives in your system tray and helps you control your PC, stay organized, search your files and the web, and practice mock interviews—by voice or text.
 
-It lives quietly in your system tray, wakes on **"Hey Quixi"** / **"OK Quixi"** / **"Hi Quixi"** or **`Ctrl+Shift+Space`**, shows a floating crimson **ASCII Orb** with chunked spoken captions, and speaks back using **Kokoro** (100% local neural TTS) or **`edge-tts`** (with automatic Windows Speech fallback).
+Say **"Hey Quixi"** / **"OK Quixi"** / **"Hi Quixi"** (or press **`Ctrl+Shift+Space`**) from anywhere on Windows to summon the floating crimson **ASCII Orb**, speak your request, and hear Quixi reply aloud using **Kokoro** (local neural voice) or **`edge-tts`**.
 
 ---
 
-## Key Features
+## What Quixi Does
 
-- **Background Tray Assistant & Floating ASCII Orb**: Starts in the system tray, wakes hands-free (`"Hey Quixi"`) or via `Ctrl+Shift+Space`, and displays a floating top-of-screen ASCII Orb with live chunked captions synced to speech.
-- **Floating Pill UI (`Interview` · `Reminders` · `Chat` · `Talk` · `Memory` · `Settings`)**:
-  - **Interview**: Practice interviews powered by `FREEMODEL_API_KEY2`, tailored to your **Job Description** and **Resume** (paste or PDF/TXT upload) with a hands-free turn-by-turn voice loop, adaptive follow-ups, session history, and a final report (**Resume Score**, **Performance**, **Knowledge**, **Speaking Skills**, **Acceptance Probability %**, and **3–5 Key Insights**). Say *"enter interview mode"* to open it by voice.
-  - **Talk** *(default)*: Text-free voice screen with the `7px` ASCII Orb, circular mic button, and separate floating **Voice History**.
-  - **Chat**: Text-only conversations with Spacebar/mic voice-to-text (optional auto-send in Settings), **New Chat**, and floating **Chat History**.
-  - **Reminders**: Create, view, and complete tasks with due times—checked every `30s` in the background with native Windows toast notifications and spoken alerts.
-- **Multi-Provider LLM Gateway**: **`groq` > `freemodel` > `gemini`** automatic failover (including mid-turn tool-call failover), intent-based tool filtering (`0–5` tools per turn), and fast-path action confirmations.
-- **Local Voice STT & Neural TTS**:
-  - Local `faster-whisper` (`tiny.en` wake word + `base.en` commands) with bundled `ffmpeg-static`, echo cancellation, and confidence filtering.
-  - **Kokoro (`kokoro-onnx` `int8`)** local neural voices (10-minute keep-warm / idle-sleep lifecycle + 8 instant preview WAVs) and streaming **`edge-tts`**, with voice-scoped RAM caching (`0ms` greeting hits) and auto-listen on follow-up questions.
-- **Controlled App Launcher**: Explicit `apps.json` allowlist managed through **Settings → Apps** (Start Menu & Steam scanner + `.exe` picker + voice aliases).
-- **Spotify, YouTube & Volume Control**:
-  - Auto-play songs and personal playlists on Spotify via **OAuth PKCE** (no client secret needed).
-  - Open top matching YouTube videos directly in Brave Browser.
-  - System-wide playback controls (`play_pause`, `next`, `previous`) and **1–10 master volume** + deterministic **mute/unmute**.
-- **Web, Files & Personal Memory**: Live web search, Brave bookmarks, headless Playwright browser tools, local file search & PDF/text summarization, and SQLite-backed personal memory.
-- **Personalization & Privacy**: Custom user name (defaults to `"Boss"`), Dark (black & crimson) / Light / System themes, and **Privacy Mode** (mutes mic via voice *"turn on privacy mode"*, header, or tray).
+- **Hands-Free Voice & Floating Overlay:** Lives in your system tray, wakes on **"Hey Quixi"** / **"OK Quixi"** / **"Hi Quixi"** or **`Ctrl+Shift+Space`**, and shows a floating crimson **ASCII Orb** with live spoken captions.
+- **Control Your PC & Apps:** Open approved desktop apps and games (*"Hey Quixi, open Discord"*), adjust master volume (`1–10`), mute/unmute, and control media playback (`play/pause`, `next`, `previous`).
+- **Play Music & Videos:** Play songs or personal playlists on **Spotify** (OAuth PKCE), or search and open **YouTube** videos in Brave.
+- **Reminders, Notes & Personal Memory:** Set due-time reminders (with background Windows toast + spoken alerts), save notes/tasks, and store persistent personal memories (e.g., preferences or folder locations).
+- **Web, Bookmarks & Local Files:** Search the live web, open Brave bookmarks, and search/summarize local documents (PDFs, text, markdown) in approved folders.
+- **Mock Interview Mode:** Say *"enter interview mode"* or open the **Interview** tab, paste a job description and your resume (or upload PDF/TXT), pick a difficulty level, and run a hands-free turn-by-turn voice interview with adaptive follow-ups and a final report (Resume Score, Performance, Knowledge, Speaking Skills, Acceptance Probability, and 3–5 insights).
+
+---
+
+## App Sections & Architecture
+
+- **Floating Pill Navigation (`Interview` · `Reminders` · `Chat` · `Talk` · `Memory` · `Settings`):**
+  - **Talk** *(default)*: Voice-first screen with the animated ASCII Orb, mic button, and separate floating **Voice History**.
+  - **Chat**: Text-only conversations with Spacebar/mic voice-to-text, **New Chat**, and floating **Chat History**.
+  - **Interview / Reminders / Memory / Settings**: Dedicated inline views for mock interviews, task reminders, saved memories (with categories), app allowlist management, voices, themes, and API keys.
+- **Local Voice Engine:** Local `faster-whisper` speech-to-text (`tiny.en` wake word + `base.en` commands) and **Kokoro** local neural TTS (with **`edge-tts`** and Windows Speech fallbacks).
+- **Multi-Provider LLM Failover:** Automatic failover across **Groq**, **FreeModel**, and **Gemini** with intent-based tool selection.
 
 ---
 
@@ -62,7 +62,9 @@ npm.cmd --prefix desktop start
 
 ## Setting Up API Keys
 
-You can configure keys **directly inside the app** (no `.env` editing required) or via `backend/.env` when running from source:
+Quixi uses **your own API keys** (stored locally on your machine—no keys are bundled). You can add **1, 2, or all 3** LLM keys; any unconfigured provider is skipped automatically, and failover rotates only among the keys you provide.
+
+Configure them **directly inside the app** (no `.env` editing required) or via `backend/.env` when running from source:
 
 ### In the App (Recommended for Installer & Source)
 1. Open **Quixi** → **Settings** (bottom pill) → **General** → **API Keys & AI Provider**.
@@ -84,6 +86,7 @@ GEMINI_API_KEY=your_gemini_key
 DEFAULT_LLM_PROVIDER=groq
 SPOTIFY_CLIENT_ID=your_spotify_client_id
 ```
+*(For **Interview Mode**, `FREEMODEL_API_KEY2` can be a separate key or your same default `FREEMODEL_API_KEY`.)*
 
 ---
 
@@ -103,5 +106,4 @@ Detailed documentation is available in the [`docs/`](./docs/) folder:
 - [**Voice & Wake Word**](./docs/voice-and-wake-word.md) — `"Hey Quixi"` pipeline, Whisper STT, `edge-tts`, and global shortcuts
 - [**Tools & Integrations**](./docs/tools-and-integrations.md) — App allowlist, Spotify PKCE, YouTube, 1–10 volume control, web, files, and memory
 - [**Settings & Personalization**](./docs/settings-and-personalization.md) — Themes, voices, API keys UI, and Privacy Mode
-- [**Building & Releases**](./docs/building-and-releases.md) — Packaging `Quixi Setup.exe` with `electron-builder` for GitHub Releases
-- [**Project Scope**](./docs/scope.md) — Original MVP scope and design goals
+- [**Building & Releases**](./docs/building-and-releases.md) — Packaging `Quixi Setup 0.1.0.exe` with `electron-builder` for GitHub Releases
